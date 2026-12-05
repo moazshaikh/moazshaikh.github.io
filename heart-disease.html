@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Predicting Heart Disease with Fewer Measurements · Moaz Shaikh</title>
+<meta name="description" content="AIT 664 research: which clinical measurements matter most for heart disease prediction, and can a model stay accurate with fewer of them?">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,500&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="Moaz Shaikh, home"><span class="monogram">MS</span>Moaz Shaikh</a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="nav-links">Menu</button>
+    <nav class="nav-links" id="nav-links" aria-label="Main">
+      <a href="index.html#projects">Projects</a>
+      <a href="searchiq.html">SearchIQ</a>
+      <a href="heart-disease.html" aria-current="page">Heart disease research</a>
+      <a class="btn small" href="#poster">View poster</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="cs-hero">
+  <div class="wrap">
+    <div>
+      <a class="crumb" href="index.html#projects">← All projects</a>
+      <div class="btn-row" style="gap:8px;"><span class="pill orange">AIT 664 · Graduate</span><span class="pill">Machine learning research</span></div>
+      <h1>Predicting Heart Disease with Fewer Measurements</h1>
+      <p class="lead">Evaluating the predictive value of clinical features and reduced feature sets with Logistic Regression and Random Forest feature ranking.</p>
+      <div class="btn-row" style="margin-top:28px;">
+        <a class="btn" href="#poster">View the poster</a>
+        <a class="btn ghost" href="assets/docs/HeartDisease_Report_AIT664_Shaikh_Danckaert.pdf" target="_blank" rel="noopener">Full report (PDF)</a>
+      </div>
+      <div class="facts">
+        <div><span>Course</span><b>AIT 664 · Prof. Gene Shuman</b></div>
+        <div><span>Team</span><b>Moaz Shaikh &amp; Rachel Danckaert</b></div>
+        <div><span>Data</span><b>1,025 patients · 13 predictors</b></div>
+        <div><span>Tools</span><b>Python · scikit-learn · pandas</b></div>
+      </div>
+    </div>
+    <button class="poster-frame reveal" data-open-viewer aria-label="Open the poster in the zoom viewer">
+      <img src="assets/img/poster-thumb.jpg" alt="Academic poster: Predicting Heart Disease Using Machine Learning">
+      <span class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg>Click to zoom</span>
+    </button>
+  </div>
+</div>
+
+<div class="wrap cs-layout">
+  <nav class="toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#question">Research question</a>
+    <a href="#why">Why it matters</a>
+    <a href="#data">Data &amp; preparation</a>
+    <a href="#eda">Exploration</a>
+    <a href="#baseline">Baseline model</a>
+    <a href="#ranking">Feature ranking</a>
+    <a href="#reduced">Reduced models</a>
+    <a href="#conclusions">Conclusions</a>
+    <a href="#poster">Poster</a>
+    <a href="#team">Team &amp; report</a>
+  </nav>
+
+  <div class="cs-body">
+    <section id="question" class="reveal">
+      <p class="eyebrow">Research question</p>
+      <div class="callout" style="margin-top:6px;"><p>Which clinical measurements provide the greatest predictive value for heart disease diagnosis, and can accurate prediction be achieved using a reduced feature set?</p></div>
+      <p><b>Hypothesis:</b> a relatively small subset of clinical measurements accounts for a substantial portion of the predictive power of a model that uses every available feature.</p>
+      <p><b>Approach:</b> build a baseline with all 13 predictors, rank the features, retrain on the Top 7, Top 5 and Top 3, and compare.</p>
+      <div class="stat-row">
+        <div class="stat"><b>13 → 5</b><span>features with no loss in accuracy</span></div>
+        <div class="stat"><b>84.39%</b><span>accuracy with only 5 features</span></div>
+        <div class="stat"><b>76.10%</b><span>with 3 features: too much was removed</span></div>
+      </div>
+    </section>
+
+    <section id="why" class="reveal">
+      <p class="eyebrow">Why it matters</p>
+      <h2>Every measurement costs time and money</h2>
+      <p>Heart disease is one of the leading causes of death worldwide. Providers collect many measurements, such as age, blood pressure, cholesterol, chest pain type and maximum heart rate, but not every variable contributes equally to prediction. A smaller, well-chosen set of measurements could mean:</p>
+      <ul>
+        <li>Fewer exams, lab tests, and less clinician time and cost</li>
+        <li>Simpler screening procedures</li>
+        <li>Models that clinicians can more easily understand and trust</li>
+        <li>Faster, more streamlined clinical decisions</li>
+      </ul>
+    </section>
+
+    <section id="data" class="reveal">
+      <p class="eyebrow">Data &amp; preparation</p>
+      <h2>1,025 patient records, 13 clinical predictors</h2>
+      <p>The Kaggle Heart Disease Dataset, a cleaned and expanded version of the UCI Heart Disease Dataset, a common benchmark in healthcare analytics. The target is the presence or absence of heart disease.</p>
+      <div class="tags" style="margin:8px 0 16px;">
+        <span class="tag">age</span><span class="tag">sex</span><span class="tag">cp · chest pain</span><span class="tag">trestbps · resting BP</span><span class="tag">chol</span><span class="tag">fbs · fasting sugar</span><span class="tag">restecg</span><span class="tag">thalach · max heart rate</span><span class="tag">exang · exercise angina</span><span class="tag">oldpeak · ST depression</span><span class="tag">slope</span><span class="tag">ca · major vessels</span><span class="tag">thal</span>
+      </div>
+      <ul>
+        <li>Verified size, structure and variable definitions; checked missing values, duplicates, data types and inconsistencies.</li>
+        <li>Computed descriptive statistics and separated the 13 predictors from the target.</li>
+        <li>Stratified 80/20 split: 820 training and 205 test records, preserving the class balance in every experiment.</li>
+      </ul>
+    </section>
+
+    <section id="eda" class="reveal">
+      <p class="eyebrow">Exploration</p>
+      <h2>What the data showed first</h2>
+      <p>The classes are nearly balanced (526 vs 499), which lowers the risk of a biased model. Average age is about 54, ranging from 29 to 77. Correlation analysis pointed to chest pain type, maximum heart rate, slope, exercise-induced angina, ST depression, major vessels and thalassemia as the strongest signals.</p>
+      <div class="bars" role="img" aria-label="Absolute correlation of each feature with the target">
+        <div class="bar"><span class="label"><b>oldpeak</b></span><span class="track"><span class="fill" style="--w:100%"></span></span><span class="val">−0.44</span></div>
+        <div class="bar"><span class="label"><b>exang</b></span><span class="track"><span class="fill" style="--w:99.9%"></span></span><span class="val">−0.44</span></div>
+        <div class="bar"><span class="label"><b>cp</b></span><span class="track"><span class="fill" style="--w:99.2%"></span></span><span class="val">0.43</span></div>
+        <div class="bar"><span class="label"><b>thalach</b></span><span class="track"><span class="fill" style="--w:96.5%"></span></span><span class="val">0.42</span></div>
+        <div class="bar"><span class="label"><b>ca</b></span><span class="track"><span class="fill" style="--w:87.2%"></span></span><span class="val">−0.38</span></div>
+        <div class="bar"><span class="label"><b>slope</b></span><span class="track"><span class="fill" style="--w:78.8%"></span></span><span class="val">0.35</span></div>
+        <div class="bar"><span class="label"><b>thal</b></span><span class="track"><span class="fill" style="--w:77.1%"></span></span><span class="val">−0.34</span></div>
+        <div class="bar muted-bar"><span class="label"><b>sex</b></span><span class="track"><span class="fill" style="--w:63.8%"></span></span><span class="val">−0.28</span></div>
+        <div class="bar muted-bar"><span class="label"><b>age</b></span><span class="track"><span class="fill" style="--w:52.3%"></span></span><span class="val">−0.23</span></div>
+        <div class="bar muted-bar"><span class="label"><b>fbs</b></span><span class="track"><span class="fill" style="--w:9.4%"></span></span><span class="val">−0.04</span></div>
+      </div>
+      <p class="dim" style="font-size:14.5px;">Correlation with the target (bar length = strength). Selected features shown.</p>
+      <p><b>A key detail:</b> patients in class 0 had higher average age, ST depression, exercise-induced angina and major vessels, so in this dataset class 0 means heart disease is present. That explains why those features correlate negatively with the target.</p>
+    </section>
+
+    <section id="baseline" class="reveal">
+      <p class="eyebrow">Baseline model</p>
+      <h2>Logistic Regression with all 13 features</h2>
+      <p>Logistic Regression is interpretable, widely used in healthcare analytics, and a strong baseline for binary classification.</p>
+      <div class="stat-row">
+        <div class="stat"><b>81.46%</b><span>accuracy</span></div>
+        <div class="stat"><b>0.9299</b><span>ROC-AUC</span></div>
+        <div class="stat"><b>0.79 / 0.84</b><span>F1: disease / no disease</span></div>
+      </div>
+      <p>It correctly classified 70 heart disease and 97 non-heart disease cases, missing 30 heart disease cases and flagging 8 healthy patients. This is the reference point for every reduced model.</p>
+    </section>
+
+    <section id="ranking" class="reveal">
+      <p class="eyebrow">Feature ranking</p>
+      <h2>Random Forest importance</h2>
+      <p>A Random Forest on the same split ranked all 13 predictors by their contribution to prediction. The top of that ranking defines the Top 3, Top 5 and Top 7 subsets.</p>
+      <div class="bars" role="img" aria-label="Random Forest feature importance">
+        <div class="bar"><span class="label"><b>cp</b>chest pain</span><span class="track"><span class="fill" style="--w:100%"></span></span><span class="val">0.151</span></div>
+        <div class="bar"><span class="label"><b>thalach</b>max HR</span><span class="track"><span class="fill" style="--w:76.2%"></span></span><span class="val">0.115</span></div>
+        <div class="bar"><span class="label"><b>ca</b>vessels</span><span class="track"><span class="fill" style="--w:74.1%"></span></span><span class="val">0.112</span></div>
+        <div class="bar"><span class="label"><b>oldpeak</b>ST dep.</span><span class="track"><span class="fill" style="--w:68.6%"></span></span><span class="val">0.104</span></div>
+        <div class="bar"><span class="label"><b>thal</b></span><span class="track"><span class="fill" style="--w:62.9%"></span></span><span class="val">0.095</span></div>
+        <div class="bar muted-bar"><span class="label"><b>age</b></span><span class="track"><span class="fill" style="--w:61.6%"></span></span><span class="val">0.093</span></div>
+        <div class="bar muted-bar"><span class="label"><b>chol</b></span><span class="track"><span class="fill" style="--w:51.7%"></span></span><span class="val">0.078</span></div>
+        <div class="bar muted-bar"><span class="label"><b>fbs</b>lowest</span><span class="track"><span class="fill" style="--w:6.6%"></span></span><span class="val">0.010</span></div>
+      </div>
+      <p class="dim" style="font-size:14.5px;">Bright bars: the Top 5 features. Dim bars: added in the Top 7 (age, chol), and the lowest-ranked feature (fbs).</p>
+    </section>
+
+    <section id="reduced" class="reveal">
+      <p class="eyebrow">Reduced models</p>
+      <h2>Fewer features, same or better accuracy</h2>
+      <p>Logistic Regression was retrained on each subset using the same split, then compared on the 205 test records.</p>
+      <div class="table-wrap">
+        <table class="data">
+          <tr><th>Model</th><th class="num">Features</th><th class="num">Accuracy</th><th class="num">ROC-AUC</th><th class="num">F1 disease / none</th></tr>
+          <tr><td>Baseline</td><td class="num">13</td><td class="num">81.46%</td><td class="num">0.9299</td><td class="num">0.79 / 0.84</td></tr>
+          <tr><td>Top 7</td><td class="num">7</td><td class="num">84.39%</td><td class="num">0.8966</td><td class="num">0.83 / 0.86</td></tr>
+          <tr class="hl"><td><b>Top 5</b></td><td class="num">5</td><td class="num">84.39%</td><td class="num">0.8962</td><td class="num">0.83 / 0.86</td></tr>
+          <tr><td>Top 3</td><td class="num">3</td><td class="num">76.10%</td><td class="num">0.8333</td><td class="num">0.74 / 0.78</td></tr>
+        </table>
+      </div>
+      <p>Top 7 and Top 5 each correctly classified 76 heart disease and 97 non-heart disease cases. With only chest pain, maximum heart rate and major vessels, errors rose to 29 and 20: there is a point where removing features loses real information.</p>
+    </section>
+
+    <section id="conclusions" class="reveal">
+      <p class="eyebrow">Conclusions</p>
+      <h2>Five measurements carry the signal</h2>
+      <div class="callout"><p>Reducing 13 features to 5 caused no loss in accuracy. The Top 5 model reached 84.39%, above the 81.46% baseline.</p></div>
+      <ul>
+        <li><b>Best balance:</b> chest pain type, maximum heart rate, major vessels, ST depression and thalassemia give the best trade-off between simplicity and performance.</li>
+        <li><b>There is a threshold:</b> with 3 features, accuracy fell to 76.10%.</li>
+        <li><b>Practical value:</b> fewer measurements can improve interpretability, reduce data collection, simplify screening and lower costs.</li>
+      </ul>
+      <h3>Limitations &amp; future work</h3>
+      <ul>
+        <li>Public UCI-derived data may not represent modern patient populations or clinical settings.</li>
+        <li>Results come from a single train-test split; cross-validation would strengthen confidence.</li>
+        <li>Next: more algorithms, larger healthcare datasets and other feature-selection methods.</li>
+      </ul>
+    </section>
+
+    <section id="poster" class="reveal">
+      <p class="eyebrow">Academic poster</p>
+      <h2>The full poster</h2>
+      <p>Click the poster to open it full screen. Scroll or pinch to zoom, drag to move around, and double-click to jump in.</p>
+      <button class="poster-frame" data-open-viewer aria-label="Open the poster in the zoom viewer">
+        <img src="assets/img/poster-thumb.jpg" alt="Academic poster: Predicting Heart Disease Using Machine Learning" loading="lazy">
+        <span class="hint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg>Click to zoom</span>
+      </button>
+    </section>
+
+    <section id="team" class="reveal">
+      <p class="eyebrow">Team &amp; report</p>
+      <h2>Who did what</h2>
+      <div class="grid-2">
+        <div class="card"><h3>Moaz Shaikh</h3><p class="muted">Led the research and devised the research question. Wrote and debugged the Python code, evolved the experiments, ran all analysis and comparisons, and wrote the report.</p></div>
+        <div class="card"><h3>Rachel Danckaert</h3><p class="muted">Designed the poster, created the presentation slides and contributed to the report.</p></div>
+      </div>
+      <div class="downloads">
+        <a class="download" href="assets/docs/HeartDisease_Report_AIT664_Shaikh_Danckaert.pdf" target="_blank" rel="noopener"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><span><b>Full AIT 664 report</b><span>PDF · method, figures, AI-use statement</span></span></a>
+        <a class="download" href="assets/docs/HeartDisease_Poster_AIT664.pdf" target="_blank" rel="noopener"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 21h10M12 18v3"/></svg></span><span><b>Poster (PDF)</b><span>Print quality, 48 × 36 in</span></span></a>
+      </div>
+    </section>
+  </div>
+</div>
+</main>
+
+<!-- Zoom viewer -->
+<div class="viewer" role="dialog" aria-modal="true" aria-label="Poster viewer">
+  <p class="viewer-tip">Scroll or pinch to zoom · drag to move · Esc to close</p>
+  <button class="viewer-close">Close ✕</button>
+  <div class="viewer-stage"><img data-src="assets/img/poster-full.jpg" alt="Academic poster: Predicting Heart Disease Using Machine Learning, full resolution" draggable="false"></div>
+  <div class="viewer-bar">
+    <button data-zoom="out" aria-label="Zoom out">−</button>
+    <span class="zoom-level">100%</span>
+    <button data-zoom="in" aria-label="Zoom in">+</button>
+    <button data-zoom="fit">Fit</button>
+    <a href="assets/docs/HeartDisease_Poster_AIT664.pdf" target="_blank" rel="noopener">PDF ↗</a>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>© <span data-year>2026</span> Moaz Shaikh · Founder &amp; CEO, Venica Solutions LLC</span>
+    <a href="index.html">← Back to portfolio</a>
+  </div>
+</footer>
+<script src="assets/js/site.js"></script>
+</body>
+</html>

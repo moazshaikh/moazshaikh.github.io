@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Venica SearchIQ · Case study · Moaz Shaikh</title>
+<meta name="description" content="Venica SearchIQ: a customer search and recommendation platform for service businesses, and an AIT 512 study of which data structure should power it.">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,500&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/site.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="index.html" aria-label="Moaz Shaikh, home"><span class="monogram">MS</span>Moaz Shaikh</a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="nav-links">Menu</button>
+    <nav class="nav-links" id="nav-links" aria-label="Main">
+      <a href="index.html#projects">Projects</a>
+      <a href="searchiq.html" aria-current="page">SearchIQ</a>
+      <a href="heart-disease.html">Heart disease research</a>
+      <a class="btn small" href="https://venica-searchiq.venicasolutions.workers.dev" target="_blank" rel="noopener">Live demo ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="cs-hero">
+  <div class="wrap">
+    <div>
+      <a class="crumb" href="index.html#projects">← All projects</a>
+      <div class="btn-row" style="gap:8px;"><span class="pill">Venica product</span><span class="pill green">Live</span><span class="pill orange">AIT 512 · Graduate</span></div>
+      <h1>Venica SearchIQ</h1>
+      <p class="lead">A customer search and recommendation platform for small and medium-sized service businesses, and a graduate study of the data structure that makes it fast.</p>
+      <div class="btn-row" style="margin-top:28px;">
+        <a class="btn" href="https://venica-searchiq.venicasolutions.workers.dev" target="_blank" rel="noopener">Open the live demo ↗</a>
+        <a class="btn ghost" href="assets/docs/SearchIQ_Report_AIT512_Moaz_Shaikh.pdf" target="_blank" rel="noopener">Full report (PDF)</a>
+      </div>
+      <div class="facts">
+        <div><span>Role</span><b>Founder, product &amp; engineering</b></div>
+        <div><span>Course</span><b>AIT 512 · Dr. Mihai Boicu</b></div>
+        <div><span>Stack</span><b>Next.js · TypeScript · Cloudflare</b></div>
+        <div><span>Experiments</span><b>Java · TimeAnalysis framework</b></div>
+      </div>
+    </div>
+    <div class="reveal"><img src="assets/img/binary-search.svg" alt="Illustration of binary search halving a sorted list of customer records" style="width:100%; max-width:520px; margin-left:auto;"></div>
+  </div>
+</div>
+
+<div class="wrap cs-layout">
+  <nav class="toc" aria-label="On this page">
+    <p>On this page</p>
+    <a href="#overview">Overview</a>
+    <a href="#problem">The problem</a>
+    <a href="#product">The product</a>
+    <a href="#question">The research question</a>
+    <a href="#experiment">The experiment</a>
+    <a href="#results">Results</a>
+    <a href="#space-cost">Space &amp; cost</a>
+    <a href="#conclusion">Recommendation</a>
+    <a href="#downloads">Report &amp; demo</a>
+  </nav>
+
+  <div class="cs-body">
+    <section id="overview" class="reveal">
+      <p class="eyebrow">Overview</p>
+      <h2>Search that feels instant, even at 100,000 customers</h2>
+      <p>SearchIQ lets a service business search the customer records it already keeps in Google Sheets or Excel, and get AI-recommended next actions: payment reminders, overdue visits, renewals and follow-ups. Landscaping and lawn care is the first market, but the design works for HVAC, cleaning, pest control and other spreadsheet-based businesses.</p>
+      <p>At its core is a symbol table keyed by Customer ID. For AIT 512 I implemented two versions of that table and measured which one SearchIQ should use.</p>
+      <div class="stat-row">
+        <div class="stat"><b>1,922×</b><span>faster search with binary search at 100K customers</span></div>
+        <div class="stat"><b>1,046×</b><span>faster weekly sync at 100K customers</span></div>
+        <div class="stat"><b>$0</b><span>to run the search today, in the browser on Cloudflare</span></div>
+      </div>
+    </section>
+
+    <section id="problem" class="reveal">
+      <p class="eyebrow">The problem</p>
+      <h2>Small businesses run on spreadsheets</h2>
+      <p>A landscaping company with a few thousand customers keeps visits, balances and contracts in one big sheet. When a customer calls, the owner scrolls and uses Ctrl+F while the customer waits. Every week a new export has to be loaded again. Nothing tells them who is overdue, who owes money, or whose contract is about to renew.</p>
+      <p>For Venica, this is also our step from custom AI projects to a product many businesses can use without a development team.</p>
+    </section>
+
+    <section id="product" class="reveal">
+      <p class="eyebrow">The product</p>
+      <h2>Upload a sheet, get a smart workspace</h2>
+      <ul>
+        <li><b>Build and sync.</b> Upload an Excel/CSV file or link a Google Sheet. The first load builds the table; next week's sheet is applied as a sync that inserts new customers and updates only the rows that changed.</li>
+        <li><b>Saved in the browser.</b> The table is stored on the device in IndexedDB, so a page reload doesn't rebuild it. Venica's servers never store the customer list.</li>
+        <li><b>Search and work queues.</b> Search by ID or name, list ID ranges, and see queues for past-due payments, overdue visits, visits this week, renewals due and inactive customers.</li>
+        <li><b>AI next steps.</b> For one customer, anonymized facts are sent to Llama 3.3 70B on Cloudflare Workers AI, which suggests actions such as a payment reminder or a seasonal offer.</li>
+        <li><b>Agentic actions.</b> Add the visit to Google Calendar, Outlook or a calendar file, or have AI draft an email or text. Names are filled in on the device, never sent to the model.</li>
+      </ul>
+      <figure>
+        <img src="assets/img/searchiq-ai-steps.jpg" alt="SearchIQ AI next steps panel with a payment reminder and a drafted email" loading="lazy">
+        <figcaption>AI next steps for one customer, with a drafted payment reminder ready to review and send.</figcaption>
+      </figure>
+    </section>
+
+    <section id="question" class="reveal">
+      <p class="eyebrow">The research question</p>
+      <h2>Which symbol table should power SearchIQ?</h2>
+      <p>I compared an <span class="ll">unordered linked list with sequential search</span> against an <span class="oa">ordered array with binary search</span>, on the three jobs SearchIQ does:</p>
+      <div class="table-wrap">
+        <table class="data">
+          <tr><th>Operation</th><th>What it does</th><th class="ll">Linked list</th><th class="oa">Ordered array</th></tr>
+          <tr><td><b>Search</b></td><td>Find one customer by ID</td><td class="growth ll">~N</td><td class="growth oa">~lg N</td></tr>
+          <tr><td><b>Sync</b></td><td>Apply next week's sheet, one lookup per row</td><td class="growth ll">~N²</td><td class="growth oa">~N lg N</td></tr>
+          <tr><td><b>Build</b></td><td>Load a sheet from scratch</td><td class="growth ll">~N² compares</td><td class="growth oa">~N² cheap moves</td></tr>
+        </table>
+      </div>
+      <div class="callout"><p class="eyebrow">Why it's critical</p><p>A sync does one search for every row. So a small difference per search, multiplied by the size of the customer list, becomes the difference between instant and minutes.</p></div>
+      <p>I judged both structures on three metrics: <b>time</b> (the customer is on the phone), <b>space</b> (the whole table lives in browser memory) and <b>cost</b> (on cloud servers every CPU millisecond is billed, and long jobs hit time limits).</p>
+    </section>
+
+    <section id="experiment" class="reveal">
+      <p class="eyebrow">The experiment</p>
+      <h2>Three tests, two structures, eight sizes</h2>
+      <ul>
+        <li>Both symbol tables written in Java behind the same interface, on realistic synthetic landscaping customers and weekly updates.</li>
+        <li><b>Realistic sizes:</b> 500, 1K, 2.5K and 5K customers. <b>Scalability sizes:</b> 10K, 25K, 50K and 100K.</li>
+        <li>Timed with the course TimeAnalysis framework and a nanosecond stopwatch, with 200 warm-up batches so Java's JIT compiler was fully warmed up.</li>
+        <li>Trial counts (31 for search, 41 for sync, 31 for build) chosen with a trials experiment; every average reported with a 99.9% confidence interval.</li>
+        <li>Memory measured from the Java heap, and cloud cost modeled from Cloudflare Workers and AWS Lambda pricing.</li>
+      </ul>
+    </section>
+
+    <section id="results" class="reveal">
+      <p class="eyebrow">Results</p>
+      <h2>The ordered array wins every operation</h2>
+
+      <h3>Search: linear vs. logarithmic</h3>
+      <div class="result">
+        <img src="assets/img/chart-search.png" alt="Time per search versus number of customers on log scales" loading="lazy">
+        <div class="stack">
+          <div class="stat"><b>64×</b><span>faster at 5K: <span class="ll">10.2 µs</span> vs <span class="oa">0.16 µs</span></span></div>
+          <div class="stat"><b>1,922×</b><span>faster at 100K: <span class="ll">1.49 ms</span> vs <span class="oa">0.78 µs</span></span></div>
+        </div>
+      </div>
+      <p>The linked list grows linearly; binary search stays nearly flat. Between 10K and 25K customers the list's search time jumps about 10× as it outgrows the CPU cache.</p>
+
+      <h3>Sync: N² vs. N log N</h3>
+      <div class="result">
+        <img src="assets/img/chart-sync.png" alt="Time per sync versus number of customers on log scales" loading="lazy">
+        <div class="stack">
+          <div class="stat"><b>×4 vs ×2.2</b><span>time when customers double: <span class="ll">N²</span> vs <span class="oa">N log N</span></span></div>
+          <div class="stat"><b>170 s → 0.16 s</b><span>one sync at 100K customers, 1,046× faster</span></div>
+        </div>
+      </div>
+
+      <h3>Build: both N², very different costs</h3>
+      <div class="result">
+        <img src="assets/img/chart-build.png" alt="Time per build versus number of customers on log scales" loading="lazy">
+        <div class="stack">
+          <div class="stat"><b>155 s → 0.45 s</b><span>building 100K customers, 341× faster</span></div>
+          <div class="stat"><b>31 ns vs &lt;0.2 ns</b><span>per linked-list compare vs per array move (one block copy)</span></div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data">
+          <tr><th>Customers</th><th class="num">Search (list / array)</th><th class="num">Sync (list / array)</th><th class="num">Build (list / array)</th></tr>
+          <tr><td>5,000</td><td class="num">10.2 µs / 0.16 µs</td><td class="num">61.7 ms / 5.3 ms</td><td class="num">51.4 ms / 3.0 ms</td></tr>
+          <tr><td>10,000</td><td class="num">23.0 µs / 0.22 µs</td><td class="num">262 ms / 12.4 ms</td><td class="num">250 ms / 11.0 ms</td></tr>
+          <tr><td>25,000</td><td class="num">231 µs / 0.42 µs</td><td class="num">6.57 s / 32.9 ms</td><td class="num">5.13 s / 35.8 ms</td></tr>
+          <tr><td>50,000</td><td class="num">678 µs / 0.56 µs</td><td class="num">38.7 s / 72.5 ms</td><td class="num">34.3 s / 127 ms</td></tr>
+          <tr class="hl"><td>100,000</td><td class="num">1.49 ms / 0.78 µs</td><td class="num">170 s / 0.16 s</td><td class="num">155 s / 0.45 s</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section id="space-cost" class="reveal">
+      <p class="eyebrow">Space &amp; cost</p>
+      <h2>Smaller in memory, far cheaper to run</h2>
+      <div class="stat-row">
+        <div class="stat"><b><span class="ll">32 B</span> vs <span class="oa">8–13 B</span></b><span>extra memory per customer: linked-list node vs array slot</span></div>
+        <div class="stat"><b>3.2 vs 1.05 MB</b><span>at 100K customers, next to ~107 MB of customer data</span></div>
+        <div class="stat"><b>$4,091 vs $8</b><span>per month at scale on Cloudflare Workers</span></div>
+      </div>
+      <p>Today SearchIQ costs nothing to search: everything runs in the browser on Cloudflare's free tier. In a scenario with 1,000 businesses of 100K customers each syncing on cloud servers, the linked list would cost about $4,091 a month (about $49K a year) versus $8.31 for the array. On AWS Lambda the gap is $3,399 versus $0. And a 170-second linked-list sync would not even finish on Cloudflare, which stops a request after 30 seconds of CPU by default.</p>
+    </section>
+
+    <section id="conclusion" class="reveal">
+      <p class="eyebrow">Recommendation</p>
+      <h2>Use the ordered array with binary search</h2>
+      <div class="callout"><p>Fastest at every size for search, sync and build, about a third of the memory, and by far the cheapest. Even at 100,000 customers a full sync takes a fraction of a second.</p></div>
+      <p>That covers SearchIQ's whole market, from small landscapers up to medium-sized businesses with 100K–250K customer records, even with new customers every week. A secondary ordered index by date also powers the work queues with the same binary search.</p>
+      <p><b>Future work:</b> for very large enterprises with 1–2 million or more customers, a balanced search tree such as a red-black BST would be worth evaluating.</p>
+    </section>
+
+    <section id="downloads" class="reveal">
+      <p class="eyebrow">Report &amp; demo</p>
+      <h2>Go deeper</h2>
+      <div class="downloads">
+        <a class="download" href="https://venica-searchiq.venicasolutions.workers.dev" target="_blank" rel="noopener"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg></span><span><b>Live demo</b><span>venica-searchiq.venicasolutions.workers.dev</span></span></a>
+        <a class="download" href="assets/docs/SearchIQ_Report_AIT512_Moaz_Shaikh.pdf" target="_blank" rel="noopener"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><span><b>Full AIT 512 report</b><span>PDF · 86 pages, every test and figure</span></span></a>
+      </div>
+      <p class="dim" style="margin-top:18px; font-size:15px;">Try it: click “Load demo data”, open the work queues, search C-000209, ask for AI next steps, then “Load next week's sheet” to watch a sync.</p>
+    </section>
+  </div>
+</div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© <span data-year>2026</span> Moaz Shaikh · Founder &amp; CEO, Venica Solutions LLC</span>
+    <a href="index.html">← Back to portfolio</a>
+  </div>
+</footer>
+<script src="assets/js/site.js"></script>
+</body>
+</html>
