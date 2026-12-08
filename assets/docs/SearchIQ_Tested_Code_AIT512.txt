@@ -1,0 +1,1948 @@
+/*
+ * =====================================================================
+ *  Venica SearchIQ - Tested Code (Algorithms, Data Structures, Tests)
+ *  Moaz Shaikh
+ *  AIT 512 Algorithms and Data Structures Essentials, Fall 2026
+ *  Dr. Mihai Boicu
+ * =====================================================================
+ *
+ *  This file contains the code fragments that were tested, plus the
+ *  testing code, as required. It does not include the whole SearchIQ
+ *  application.
+ *
+ *  CONTENTS
+ *    PART 1 - ALGORITHMS AND DATA STRUCTURES (package searchiq.st)
+ *      1. SymbolTable.java          interface
+ *      2. PutStatus.java            putIfChanged results
+ *      3. SequentialSearchST.java   unordered linked list + sequential search
+ *      4. BinarySearchST.java       ordered array + binary search
+ *    PART 2 - TESTING CODE (package searchiq.analysis)
+ *      5. NanoStopwatch.java        microsecond stopwatch
+ *      6. TestSymbolTable.java      visual correctness test
+ *      7. TimeAnalysisSearch.java   Test 1: user search (trials + growth)
+ *      8. TimeAnalysisSync.java     Test 2: sync (trials + growth)
+ *      9. TimeAnalysisBuild.java    Test 3: build (trials + growth)
+ *     10. SpaceAnalysis.java        Task 8: space analysis (memory)
+ *
+ *  Also used, but not repeated here:
+ *    - alg.analysis.TimeAnalysis and ds.bag.FixedCapacityBag
+ *      (course time-analysis framework from earlier assignments)
+ *    - searchiq.data.CustomerRecord and searchiq.data.CustomerCsvReader
+ *      (load the synthetic customer spreadsheets; not timed)
+ * =====================================================================
+ */
+
+
+###########################################################################
+#  PART 1 - ALGORITHMS AND DATA STRUCTURES
+###########################################################################
+
+// =========================================================================
+// FILE 1: searchiq/st/SymbolTable.java
+// Interface every symbol table implements (like SortAlgorithm for sorting): get, put, putIfChanged, size, keys, copy.
+// =========================================================================
+
+package searchiq.st;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * Generic interface for a symbol table: a collection
+ * of key-value pairs in which each key appears at
+ * most once.
+ *
+ * In SearchIQ the key is the Customer ID and the
+ * value is the complete customer record.
+ *
+ * This interface plays the same role for symbol
+ * tables that the SortAlgorithm interface played
+ * for sorting algorithms: the experiments can test
+ * any implementation without knowing which one it is.
+ *
+ * @param <Key> Key type (must be comparable so that
+ * ordered implementations can keep keys sorted).
+ * @param <Value> Value type.
+ *
+ * @author Moaz Shaikh
+ */
+public interface SymbolTable<Key extends Comparable<Key>, Value> {
+
+    /**
+     * Returns the name of the implementation, used
+     * when displaying experiment results.
+     *
+     * @return Name of the implementation.
+     */
+    public String getName();
+
+    /**
+     * Searches for a key.
+     *
+     * @param key Key to search for.
+     * @return The value paired with the key, or null
+     * if the key is not in the symbol table.
+     */
+    public Value get(Key key);
+
+    /**
+     * Standard symbol-table insertion. Searches for the
+     * key first; if found, replaces its value (update);
+     * if not found, adds a new entry (insert). This
+     * search is what prevents duplicate keys.
+     *
+     * @param key Key to insert or update.
+     * @param val Value to store.
+     */
+    public void put(Key key, Value val);
+
+    /**
+     * Extension used by the sync process. Searches for
+     * the key once, then inserts it if it is new,
+     * replaces the value only if it differs from the
+     * stored value, or does nothing if the two are equal.
+     *
+     * @param key Key to insert or update.
+     * @param val Value to store.
+     * @return What happened: INSERTED, UPDATED or UNCHANGED.
+     */
+    public PutStatus putIfChanged(Key key, Value val);
+
+    /**
+     * Returns the number of entries.
+     *
+     * @return Number of key-value pairs.
+     */
+    public int size();
+
+    /**
+     * Returns all keys in the order the implementation
+     * stores them (used by the visual test).
+     *
+     * @return Iterable over the keys.
+     */
+    public Iterable<Key> keys();
+
+    /**
+     * Returns an independent copy of this symbol table with
+     * the same entries in the same order. Used by the sync
+     * experiment so every trial starts from the same "last
+     * visit" table (the copy is made before timing starts).
+     *
+     * @return Copy of this symbol table.
+     */
+    public SymbolTable<Key, Value> copy();
+
+    /**
+     * Checks whether a key is present.
+     *
+     * @param key Key to look for.
+     * @return True if the key is in the symbol table.
+     */
+    public default boolean contains(Key key) {
+        return get(key) != null;
+    }
+
+    /**
+     * Checks whether the symbol table is empty.
+     *
+     * @return True if there are no entries.
+     */
+    public default boolean isEmpty() {
+        return size() == 0;
+    }
+}
+
+
+// =========================================================================
+// FILE 2: searchiq/st/PutStatus.java
+// Result of putIfChanged: INSERTED, UPDATED or UNCHANGED (counted by the sync summary).
+// =========================================================================
+
+package searchiq.st;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * Result reported by putIfChanged, which the
+ * sync process counts to build its summary
+ * (for example "3 new, 2 updated, 1,995 unchanged").
+ *
+ * @author Moaz Shaikh
+ */
+public enum PutStatus {
+
+    /** The key was not in the symbol table, so a new entry was added. */
+    INSERTED,
+
+    /** The key was found and its stored record was different, so it was replaced. */
+    UPDATED,
+
+    /** The key was found and its stored record was identical, so nothing changed. */
+    UNCHANGED
+}
+
+
+// =========================================================================
+// FILE 3: searchiq/st/SequentialSearchST.java
+// Candidate 1: unordered linked list with sequential search.
+// =========================================================================
+
+package searchiq.st;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * Symbol table implemented with an UNORDERED LINKED
+ * LIST and SEQUENTIAL SEARCH (based on Sedgewick and
+ * Wayne, Algorithms, 4th ed., Section 3.1).
+ *
+ * Every node holds one key, its value and a reference
+ * to the next node. Keys are kept in no particular
+ * order: new keys are added at the front of the list.
+ *
+ * Costs (N = number of entries):
+ *  - search hit:  about N/2 compares on average
+ *  - search miss: N compares
+ *  - insert of a new key: N compares (search miss to
+ *    rule out a duplicate) + one step to add the node
+ *
+ * @author Moaz Shaikh
+ */
+public class SequentialSearchST<Key extends Comparable<Key>, Value>
+        implements SymbolTable<Key, Value> {
+
+    /**
+     * One entry of the linked list.
+     */
+    private class Node {
+        Key key;
+        Value val;
+        Node next;
+
+        Node(Key key, Value val, Node next) {
+            this.key = key;
+            this.val = val;
+            this.next = next;
+        }
+    }
+
+    /** First node of the list (null when the table is empty). */
+    private Node first;
+
+    /** Number of entries. */
+    private int n;
+
+    @Override
+    public String getName() {
+        return "Sequential Search (Unordered Linked List)";
+    }
+
+    /**
+     * Sequential search: compares the key with every
+     * node from the front until it is found or the
+     * list ends.
+     */
+    @Override
+    public Value get(Key key) {
+        if (key == null) throw new IllegalArgumentException("null key");
+        for (Node x = first; x != null; x = x.next) {
+            if (key.equals(x.key)) {
+                return x.val;           // search hit
+            }
+        }
+        return null;                    // search miss: checked every node
+    }
+
+    /**
+     * Searches the whole list first (to prevent a
+     * duplicate key); replaces the value if the key is
+     * found, otherwise adds a new node at the front.
+     */
+    @Override
+    public void put(Key key, Value val) {
+        if (key == null || val == null) throw new IllegalArgumentException("null key or value");
+        for (Node x = first; x != null; x = x.next) {
+            if (key.equals(x.key)) {
+                x.val = val;            // update
+                return;
+            }
+        }
+        first = new Node(key, val, first);   // insert at the front: one step
+        n++;
+    }
+
+    @Override
+    public PutStatus putIfChanged(Key key, Value val) {
+        if (key == null || val == null) throw new IllegalArgumentException("null key or value");
+        for (Node x = first; x != null; x = x.next) {
+            if (key.equals(x.key)) {
+                if (val.equals(x.val)) {
+                    return PutStatus.UNCHANGED;
+                }
+                x.val = val;
+                return PutStatus.UPDATED;
+            }
+        }
+        first = new Node(key, val, first);
+        n++;
+        return PutStatus.INSERTED;
+    }
+
+    @Override
+    public int size() {
+        return n;
+    }
+
+    /**
+     * Copies the list node by node, keeping the same order
+     * (N steps, no searching).
+     */
+    @Override
+    public SequentialSearchST<Key, Value> copy() {
+        SequentialSearchST<Key, Value> c = new SequentialSearchST<>();
+        Node tail = null;
+        for (Node x = first; x != null; x = x.next) {
+            Node node = c.new Node(x.key, x.val, null);
+            if (tail == null) {
+                c.first = node;
+            } else {
+                tail.next = node;
+            }
+            tail = node;
+        }
+        c.n = n;
+        return c;
+    }
+
+    @Override
+    public Iterable<Key> keys() {
+        List<Key> list = new ArrayList<>(n);
+        for (Node x = first; x != null; x = x.next) {
+            list.add(x.key);
+        }
+        return list;
+    }
+}
+
+
+// =========================================================================
+// FILE 4: searchiq/st/BinarySearchST.java
+// Candidate 2: ordered array with binary search (rank) and shifting on insert.
+// =========================================================================
+
+package searchiq.st;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * Symbol table implemented with an ORDERED ARRAY and
+ * BINARY SEARCH (based on Sedgewick and Wayne,
+ * Algorithms, 4th ed., Section 3.1).
+ *
+ * Keys and values are kept in two parallel arrays,
+ * keys[i] paired with vals[i], sorted by key at all
+ * times. The arrays double in size when full.
+ *
+ * Costs (N = number of entries):
+ *  - search hit or miss: about lg N + 1 compares
+ *  - insert of a new key: about lg N compares to find
+ *    its position + shifting every larger key one
+ *    position to the right (0 to N moves)
+ *
+ * @author Moaz Shaikh
+ */
+public class BinarySearchST<Key extends Comparable<Key>, Value>
+        implements SymbolTable<Key, Value> {
+
+    /** Initial array capacity. */
+    private static final int INIT_CAPACITY = 2;
+
+    /** Sorted keys. */
+    private Key[] keys;
+
+    /** Values, vals[i] belongs to keys[i]. */
+    private Value[] vals;
+
+    /** Number of entries. */
+    private int n;
+
+    @SuppressWarnings("unchecked")
+    public BinarySearchST() {
+        keys = (Key[]) new Comparable[INIT_CAPACITY];
+        vals = (Value[]) new Object[INIT_CAPACITY];
+    }
+
+    @Override
+    public String getName() {
+        return "Binary Search (Ordered Array)";
+    }
+
+    /**
+     * Binary search for the rank of a key: the number
+     * of keys smaller than it. If the key is present it
+     * is at keys[rank]; if not, rank is where it belongs.
+     * Each compare checks the middle key of the remaining
+     * range and discards half of the range.
+     *
+     * @param key Key to locate.
+     * @return Number of keys smaller than key.
+     */
+    public int rank(Key key) {
+        int lo = 0;
+        int hi = n - 1;
+        while (lo <= hi) {
+            int mid = lo + (hi - lo) / 2;
+            int cmp = key.compareTo(keys[mid]);
+            if (cmp < 0) {
+                hi = mid - 1;           // key is in the left half
+            } else if (cmp > 0) {
+                lo = mid + 1;           // key is in the right half
+            } else {
+                return mid;             // found
+            }
+        }
+        return lo;
+    }
+
+    @Override
+    public Value get(Key key) {
+        if (key == null) throw new IllegalArgumentException("null key");
+        int i = rank(key);
+        if (i < n && keys[i].compareTo(key) == 0) {
+            return vals[i];             // search hit
+        }
+        return null;                    // search miss
+    }
+
+    /**
+     * Binary search for the position first (this also
+     * detects a duplicate key); replaces the value if the
+     * key is found, otherwise shifts every larger key one
+     * position to the right and inserts the new key.
+     */
+    @Override
+    public void put(Key key, Value val) {
+        if (key == null || val == null) throw new IllegalArgumentException("null key or value");
+        int i = rank(key);
+        if (i < n && keys[i].compareTo(key) == 0) {
+            vals[i] = val;              // update: no moves
+            return;
+        }
+        insertAt(i, key, val);
+    }
+
+    @Override
+    public PutStatus putIfChanged(Key key, Value val) {
+        if (key == null || val == null) throw new IllegalArgumentException("null key or value");
+        int i = rank(key);
+        if (i < n && keys[i].compareTo(key) == 0) {
+            if (val.equals(vals[i])) {
+                return PutStatus.UNCHANGED;
+            }
+            vals[i] = val;
+            return PutStatus.UPDATED;
+        }
+        insertAt(i, key, val);
+        return PutStatus.INSERTED;
+    }
+
+    /**
+     * Inserts a new key at position i, shifting keys
+     * i..n-1 one position to the right (n - i moves).
+     */
+    private void insertAt(int i, Key key, Value val) {
+        if (n == keys.length) {
+            resize(2 * keys.length);
+        }
+        // shift every larger key and value one position right
+        System.arraycopy(keys, i, keys, i + 1, n - i);
+        System.arraycopy(vals, i, vals, i + 1, n - i);
+        keys[i] = key;
+        vals[i] = val;
+        n++;
+    }
+
+    /** Copies the arrays into new arrays of the given capacity. */
+    @SuppressWarnings("unchecked")
+    private void resize(int capacity) {
+        Key[] newKeys = (Key[]) new Comparable[capacity];
+        Value[] newVals = (Value[]) new Object[capacity];
+        System.arraycopy(keys, 0, newKeys, 0, n);
+        System.arraycopy(vals, 0, newVals, 0, n);
+        keys = newKeys;
+        vals = newVals;
+    }
+
+    @Override
+    public int size() {
+        return n;
+    }
+
+    /**
+     * Copies both arrays (N steps, no searching or shifting).
+     */
+    @Override
+    public BinarySearchST<Key, Value> copy() {
+        BinarySearchST<Key, Value> c = new BinarySearchST<>();
+        c.keys = java.util.Arrays.copyOf(keys, keys.length);
+        c.vals = java.util.Arrays.copyOf(vals, vals.length);
+        c.n = n;
+        return c;
+    }
+
+    @Override
+    public Iterable<Key> keys() {
+        List<Key> list = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            list.add(keys[i]);
+        }
+        return list;
+    }
+
+    /**
+     * Verifies that the keys are in strictly increasing
+     * order (used to check correctness, like isSorted in
+     * the sorting assignments).
+     *
+     * @return True if the keys are sorted.
+     */
+    public boolean isSorted() {
+        for (int i = 1; i < n; i++) {
+            if (keys[i].compareTo(keys[i - 1]) <= 0) return false;
+        }
+        return true;
+    }
+}
+
+
+
+###########################################################################
+#  PART 2 - TESTING CODE
+###########################################################################
+
+// =========================================================================
+// FILE 5: searchiq/analysis/NanoStopwatch.java
+// Microsecond stopwatch used by the experiments (same methods as alg.analysis.Stopwatch).
+// =========================================================================
+
+package searchiq.analysis;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * Same idea as alg.analysis.Stopwatch, but measured
+ * with System.nanoTime() and reported in MICROSECONDS.
+ *
+ * Needed because one binary search takes far less than
+ * a millisecond, so the millisecond Stopwatch would
+ * record most trials as 0.
+ *
+ * @author Moaz Shaikh
+ */
+public class NanoStopwatch {
+
+    /** System time (nanoseconds) when the stopwatch was started. */
+    private long startTime;
+
+    /** Creates and immediately starts the stopwatch. */
+    public NanoStopwatch() {
+        startWatch();
+    }
+
+    /** Starts or restarts the stopwatch. */
+    public void startWatch() {
+        startTime = System.nanoTime();
+    }
+
+    /**
+     * @return Elapsed time in microseconds since the
+     * stopwatch was last started.
+     */
+    public long elapsedTime() {
+        return (System.nanoTime() - startTime) / 1_000;
+    }
+}
+
+
+// =========================================================================
+// FILE 6: searchiq/analysis/TestSymbolTable.java
+// Visual correctness test for both implementations (report Figure 1).
+// =========================================================================
+
+package searchiq.analysis;
+
+import java.util.Date;
+import java.util.List;
+
+import searchiq.data.CustomerCsvReader;
+import searchiq.data.CustomerRecord;
+import searchiq.st.BinarySearchST;
+import searchiq.st.SequentialSearchST;
+import searchiq.st.SymbolTable;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * Visual test for the two symbol-table implementations
+ * (same role as TestSortAlgorithm in the sorting
+ * assignments).
+ *
+ * Loads the first rows of a synthetic customer
+ * spreadsheet, puts them into the symbol table, and
+ * displays the results so they can be checked by eye:
+ * key order, search hit, search miss, duplicate key,
+ * and the three results of putIfChanged.
+ *
+ * @author Moaz Shaikh
+ */
+public class TestSymbolTable {
+
+    /**
+     * Runs the visual test on one implementation.
+     *
+     * @param table Empty symbol table to test.
+     * @param file Customer spreadsheet (CSV).
+     * @param count Number of spreadsheet rows to use.
+     */
+    public static void visualTest(
+            SymbolTable<String, CustomerRecord> table,
+            String file,
+            int count) {
+
+        System.out.println();
+        System.out.println("=== " + table.getName() + " ===");
+
+        List<CustomerRecord> rows =
+                CustomerCsvReader.read(file).subList(0, count);
+
+        // 1. Spreadsheet order (shuffled IDs)
+        System.out.print("Spreadsheet rows, in spreadsheet order: ");
+        for (CustomerRecord r : rows) System.out.print(r.getCustomerId() + " ");
+        System.out.println();
+
+        // 2. Build the symbol table with put()
+        for (CustomerRecord r : rows) {
+            table.put(r.getCustomerId(), r);
+        }
+        System.out.print("Keys as stored in the symbol table:     ");
+        for (String k : table.keys()) System.out.print(k + " ");
+        System.out.println();
+        System.out.println("Size: " + table.size());
+        if (table instanceof BinarySearchST) {
+            System.out.println("Keys sorted: "
+                    + ((BinarySearchST<String, CustomerRecord>) table).isSorted());
+        }
+
+        // 3. Search hit and search miss
+        String hitId = rows.get(3).getCustomerId();
+        System.out.println("get(" + hitId + ")   -> " + table.get(hitId));
+        System.out.println("get(C-999999) -> " + table.get("C-999999") + "  (not in table)");
+
+        // 4. Duplicate key: put() must update, not add a second entry
+        CustomerRecord changed = rows.get(3).withField("Outstanding_Balance", "999.00");
+        table.put(hitId, changed);
+        System.out.println("put(" + hitId + ") again with balance 999.00 -> size still "
+                + table.size() + ", balance now $"
+                + table.get(hitId).getOutstandingBalance());
+
+        // 5. putIfChanged: UNCHANGED, UPDATED, INSERTED
+        System.out.println("putIfChanged(same record)    -> "
+                + table.putIfChanged(hitId, changed));
+        System.out.println("putIfChanged(changed record) -> "
+                + table.putIfChanged(hitId, rows.get(3)));
+        CustomerRecord newCustomer = rows.get(0).withField("Customer_ID", "C-999998");
+        System.out.println("putIfChanged(new customer)   -> "
+                + table.putIfChanged("C-999998", newCustomer)
+                + ", size now " + table.size());
+    }
+
+    /**
+     * Main executable method.
+     *
+     * @param args Command-line arguments not used.
+     */
+    public static void main(String[] args) {
+
+        System.out.println("SearchIQ - Test Symbol Table");
+        System.out.println("Executed by: Moaz Shaikh");
+        System.out.println("Executed on: " + new Date());
+
+        String file = TimeAnalysisSearch.dataFile(500);
+
+        visualTest(new SequentialSearchST<>(), file, 10);
+        visualTest(new BinarySearchST<>(), file, 10);
+    }
+}
+
+
+// =========================================================================
+// FILE 7: searchiq/analysis/TimeAnalysisSearch.java
+// Test 1: user search. Trials experiment and growth experiments (report Section VII).
+// =========================================================================
+
+package searchiq.analysis;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Random;
+import java.util.function.Supplier;
+
+import alg.analysis.TimeAnalysis;
+import searchiq.data.CustomerCsvReader;
+import searchiq.data.CustomerRecord;
+import searchiq.st.BinarySearchST;
+import searchiq.st.SequentialSearchST;
+import searchiq.st.SymbolTable;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * TEST 1: USER SEARCH.
+ *
+ * Experimental time analysis of the search operation
+ * (get) for the two symbol-table implementations,
+ * following the same approach as TimeAnalysisSortAlg:
+ * a trials experiment to choose the number of trials,
+ * then a growth experiment across dataset sizes.
+ *
+ * For each dataset size the program:
+ *  1. reads the synthetic customer spreadsheet (not timed),
+ *  2. builds the symbol table with put() (not timed),
+ *  3. times batches of 1,000 searches (timed).
+ *
+ * One search is much faster than a millisecond, so each
+ * trial times a batch of 1,000 searches with a
+ * microsecond stopwatch. All times are MICROSECONDS PER
+ * BATCH OF 1,000 SEARCHES (divide by 1,000 for one search).
+ *
+ * Search hits look up customers that exist; search
+ * misses look up IDs that are not in the table (the case
+ * a sync meets for every new customer).
+ *
+ * @author Mihai Boicu
+ * @author Moaz Shaikh
+ */
+public class TimeAnalysisSearch {
+
+    /** Number of searches timed together in one trial. */
+    public static final int SEARCHES_PER_TRIAL = 1000;
+
+    /** Realistic range: small landscaping companies. */
+    public static final int[] REALISTIC_SIZES = { 500, 1000, 2500, 5000 };
+
+    /** Scalability range: larger businesses and other industries. */
+    public static final int[] SCALABILITY_SIZES = { 10000, 25000, 50000, 100000 };
+
+    /** Display widths for the results table. */
+    private static int sizeWidth = 10;
+    private static int trialSize = 3;
+    private static int timeSize = 9;
+
+    // ------------------------------------------------------------------
+    // Table formatting (same layout as TimeAnalysisSortAlg)
+    // ------------------------------------------------------------------
+
+    private static String multiply(String s, int times) {
+        String result = "";
+        for (int i = 0; i < times; i++) {
+            result += s;
+        }
+        return result;
+    }
+
+    public static String getLine() {
+        String result = "";
+        result += "|-" + multiply("-", sizeWidth);
+        result += "-|-" + multiply("-", trialSize);
+        result += "-|-" + multiply("-", timeSize);
+        result += "-|-" + multiply("-", timeSize);
+        result += "-|-" + multiply("-", timeSize + 2);
+        result += "-|-" + multiply("-", 2 * timeSize + 8);
+        result += "-|";
+        return result;
+    }
+
+    public static String getHeader() {
+        String result = "";
+        result += "| " + String.format("%" + sizeWidth + "s", "N");
+        result += " | " + String.format("%" + trialSize + "s", "TRL");
+        result += " | " + String.format("%" + timeSize + "s", "MIN");
+        result += " | " + String.format("%" + timeSize + "s", "MAX");
+        result += " | " + String.format("%" + (timeSize + 2) + "s", "MEAN");
+        result += " | " + String.format("%" + (2 * timeSize + 8) + "s", "CONF INT");
+        result += " |";
+        return result;
+    }
+
+    public static String getAnalysis(int n, TimeAnalysis ta) {
+        String result = "";
+        result += "| " + String.format("%" + sizeWidth + "d", n);
+        result += " | " + String.format("%" + trialSize + "d", ta.size());
+        result += " | " + String.format("%" + timeSize + "d", ta.getMinTime());
+        result += " | " + String.format("%" + timeSize + "d", ta.getMaxTime());
+        result += " | " + String.format("%" + (timeSize + 2) + ".1f", ta.getMeanTime());
+        result += " | " + String.format("(%" + (timeSize + 2) + ".1f, %" + (timeSize + 2) + ".1f)",
+                ta.getMinMean999Confidence(), ta.getMaxMean999Confidence());
+        result += " |";
+        return result;
+    }
+
+    // ------------------------------------------------------------------
+    // Data and setup (NOT timed)
+    // ------------------------------------------------------------------
+
+    /**
+     * @param n Number of customers.
+     * @return Path of the synthetic spreadsheet with n customers.
+     */
+    public static String dataFile(int n) {
+        return String.format("data/landscaping_customers_%06d.csv", n);
+    }
+
+    /**
+     * Builds a symbol table from the spreadsheet rows
+     * using the standard put() operation.
+     */
+    public static SymbolTable<String, CustomerRecord> buildTable(
+            Supplier<SymbolTable<String, CustomerRecord>> factory,
+            List<CustomerRecord> customers) {
+        SymbolTable<String, CustomerRecord> table = factory.get();
+        for (CustomerRecord c : customers) {
+            table.put(c.getCustomerId(), c);
+        }
+        return table;
+    }
+
+    /**
+     * Chooses the Customer IDs to search for in one trial.
+     *
+     * Hits: random IDs of customers in the spreadsheet.
+     * Misses: IDs above the largest ID (C-000001 to C-n
+     * exist), so they are guaranteed not to be in the table.
+     */
+    public static String[] chooseSearchKeys(
+            List<CustomerRecord> customers, int count, boolean hits, Random rnd) {
+        int n = customers.size();
+        String[] keys = new String[count];
+        for (int i = 0; i < count; i++) {
+            keys[i] = hits
+                    ? customers.get(rnd.nextInt(n)).getCustomerId()
+                    : String.format("C-%06d", n + 1 + rnd.nextInt(n));
+        }
+        return keys;
+    }
+
+    // ------------------------------------------------------------------
+    // Timed measurement
+    // ------------------------------------------------------------------
+
+    /**
+     * Times batches of searches on an already built
+     * symbol table and records one time per trial.
+     *
+     * @param experimentName Name describing the experiment.
+     * @param numberOfExecutions Number of trials.
+     * @param table Symbol table to search (already built).
+     * @param customers Spreadsheet rows used to choose keys.
+     * @param hits True for search hits, false for misses.
+     * @return Completed TimeAnalysis (microseconds per batch).
+     */
+    public static TimeAnalysis computeSearchTimeAnalysis(
+            String experimentName,
+            int numberOfExecutions,
+            SymbolTable<String, CustomerRecord> table,
+            List<CustomerRecord> customers,
+            boolean hits) {
+
+        String name = (hits ? "search hits" : "search misses") + " on "
+                + customers.size() + " customers for " + numberOfExecutions
+                + " trials in " + experimentName;
+        TimeAnalysis ta = new TimeAnalysis(name, numberOfExecutions);
+        NanoStopwatch watch = new NanoStopwatch();
+        Random rnd = new Random();
+
+        for (int trial = 0; trial < numberOfExecutions; trial++) {
+
+            String[] keys = chooseSearchKeys(customers, SEARCHES_PER_TRIAL, hits, rnd);
+
+            watch.startWatch();
+            int found = 0;
+            for (String key : keys) {
+                if (table.get(key) != null) {
+                    found++;
+                }
+            }
+            long time = watch.elapsedTime();
+
+            ta.add(time);
+
+            // correctness check (like isSorted in the sorting assignments)
+            int expected = hits ? SEARCHES_PER_TRIAL : 0;
+            if (found != expected) {
+                throw new RuntimeException("Search returned " + found
+                        + " records, expected " + expected);
+            }
+        }
+        return ta;
+    }
+
+    /**
+     * Runs searches that are not recorded, so Java's
+     * just-in-time compiler optimizes the code before
+     * measurement starts.
+     */
+    public static void warmUp(Supplier<SymbolTable<String, CustomerRecord>> factory) {
+        List<CustomerRecord> customers = CustomerCsvReader.read(dataFile(5000));
+        SymbolTable<String, CustomerRecord> table = buildTable(factory, customers);
+        computeSearchTimeAnalysis("warm-up", 200, table, customers, true);
+        computeSearchTimeAnalysis("warm-up", 200, table, customers, false);
+    }
+
+    // ------------------------------------------------------------------
+    // Experiments
+    // ------------------------------------------------------------------
+
+    /**
+     * Trials experiment: fixed dataset size, different
+     * numbers of trials, to choose how many trials the
+     * growth experiment should use.
+     */
+    public static TimeAnalysis[] trialsForSearch(
+            int[] executions,
+            int n,
+            Supplier<SymbolTable<String, CustomerRecord>> factory,
+            boolean hits,
+            boolean printAsComputed) {
+
+        List<CustomerRecord> customers = CustomerCsvReader.read(dataFile(n));
+        SymbolTable<String, CustomerRecord> table = buildTable(factory, customers);
+
+        if (printAsComputed) {
+            System.out.println();
+            System.out.println("Trials experiment (" + (hits ? "search hits" : "search misses")
+                    + ") for " + table.getName());
+            System.out.println("Times in microseconds per batch of "
+                    + SEARCHES_PER_TRIAL + " searches");
+            System.out.println(getLine());
+            System.out.println(getHeader());
+            System.out.println(getLine());
+        }
+
+        TimeAnalysis[] tab = new TimeAnalysis[executions.length];
+        for (int i = 0; i < executions.length; i++) {
+            tab[i] = computeSearchTimeAnalysis("trials experiment", executions[i],
+                    table, customers, hits);
+            if (printAsComputed) {
+                System.out.println(getAnalysis(n, tab[i]));
+                System.out.flush();
+            }
+        }
+        if (printAsComputed) {
+            System.out.println(getLine());
+        }
+        return tab;
+    }
+
+    /**
+     * Growth experiment: fixed number of trials,
+     * increasing dataset sizes, to find the order of growth.
+     */
+    public static TimeAnalysis[] growthForSearch(
+            int numberOfExecutions,
+            int[] sizes,
+            Supplier<SymbolTable<String, CustomerRecord>> factory,
+            boolean hits,
+            boolean printAsComputed) {
+
+        if (printAsComputed) {
+            System.out.println();
+            System.out.println("Growth experiment (" + (hits ? "search hits" : "search misses")
+                    + ") for " + factory.get().getName());
+            System.out.println("Times in microseconds per batch of "
+                    + SEARCHES_PER_TRIAL + " searches");
+            System.out.println(getLine());
+            System.out.println(getHeader());
+            System.out.println(getLine());
+        }
+
+        TimeAnalysis[] tab = new TimeAnalysis[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            List<CustomerRecord> customers = CustomerCsvReader.read(dataFile(sizes[i]));
+            SymbolTable<String, CustomerRecord> table = buildTable(factory, customers);
+            tab[i] = computeSearchTimeAnalysis("growth experiment", numberOfExecutions,
+                    table, customers, hits);
+            if (printAsComputed) {
+                System.out.println(getAnalysis(sizes[i], tab[i]));
+                System.out.flush();
+            }
+        }
+        if (printAsComputed) {
+            System.out.println(getLine());
+        }
+        return tab;
+    }
+
+    /**
+     * Main executable method.
+     *
+     * Run the experiments in two steps, like the
+     * sorting assignments:
+     *
+     * STEP 1: run the trials experiment, take a
+     * screenshot, and choose the number of trials.
+     *
+     * STEP 2: comment out STEP 1, uncomment STEP 2, set
+     * TRIALS to the chosen number, run, take screenshots,
+     * and copy the results into Excel.
+     */
+    public static void main(String[] args) {
+
+        System.out.println("SearchIQ - Test 1: User Search");
+        System.out.println("Executed by: Moaz Shaikh");
+        System.out.println("Executed on: " + new Date());
+
+        Supplier<SymbolTable<String, CustomerRecord>> linkedList = SequentialSearchST::new;
+        Supplier<SymbolTable<String, CustomerRecord>> orderedArray = BinarySearchST::new;
+
+        // Warm up the JIT compiler before measuring (results discarded)
+        warmUp(linkedList);
+        warmUp(orderedArray);
+
+        // ---------------- STEP 1: trials experiment (N = 5,000) ----------------
+        // Done: 31 trials selected (narrowest confidence interval for both structures)
+        // int[] trialCounts = { 11, 21, 31, 41, 51 };
+        // trialsForSearch(trialCounts, 5000, linkedList, true, true);
+        // trialsForSearch(trialCounts, 5000, orderedArray, true, true);
+
+        // ---------------- STEP 2: growth experiments ----------------
+        final int TRIALS = 31;
+
+        // Linked list: warm up right before its own measurements
+        warmUp(linkedList);
+        growthForSearch(TRIALS, REALISTIC_SIZES, linkedList, true, true);
+        growthForSearch(TRIALS, REALISTIC_SIZES, linkedList, false, true);
+        growthForSearch(TRIALS, SCALABILITY_SIZES, linkedList, true, true);
+        growthForSearch(TRIALS, SCALABILITY_SIZES, linkedList, false, true);
+
+        // Ordered array: warm up right before its own measurements
+        warmUp(orderedArray);
+        growthForSearch(TRIALS, REALISTIC_SIZES, orderedArray, true, true);
+        growthForSearch(TRIALS, REALISTIC_SIZES, orderedArray, false, true);
+        growthForSearch(TRIALS, SCALABILITY_SIZES, orderedArray, true, true);
+        growthForSearch(TRIALS, SCALABILITY_SIZES, orderedArray, false, true);
+    }
+}
+
+
+// =========================================================================
+// FILE 8: searchiq/analysis/TimeAnalysisSync.java
+// Test 2: sync. One timed trial = putIfChanged for every row of the updated spreadsheet (report Section VII).
+// =========================================================================
+
+package searchiq.analysis;
+
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+import alg.analysis.TimeAnalysis;
+import searchiq.data.CustomerCsvReader;
+import searchiq.data.CustomerRecord;
+import searchiq.st.BinarySearchST;
+import searchiq.st.PutStatus;
+import searchiq.st.SequentialSearchST;
+import searchiq.st.SymbolTable;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * TEST 2: SYNC.
+ *
+ * Experimental time analysis of the sync operation for
+ * the two symbol-table implementations, following the
+ * same approach as Test 1: a trials experiment, then a
+ * growth experiment across dataset sizes.
+ *
+ * For each dataset size the program:
+ *  1. reads last visit's spreadsheet and builds the
+ *     "saved" symbol table with put() (not timed),
+ *  2. reads this visit's updated spreadsheet, which has
+ *     the same customers plus about 1% changed and 0.2%
+ *     new customers (not timed),
+ *  3. for every trial, copies the saved table (not timed)
+ *     and then TIMES ONE COMPLETE SYNC: putIfChanged for
+ *     every row of the updated spreadsheet.
+ *
+ * One trial is one whole sync, which is long enough to
+ * time on its own, so no batching is needed. All times
+ * are MICROSECONDS PER SYNC.
+ *
+ * @author Mihai Boicu
+ * @author Moaz Shaikh
+ */
+public class TimeAnalysisSync {
+
+    /** Realistic range: small landscaping companies. */
+    public static final int[] REALISTIC_SIZES = { 500, 1000, 2500, 5000 };
+
+    /** Scalability range: larger businesses and other industries. */
+    public static final int[] SCALABILITY_SIZES = { 10000, 25000, 50000, 100000 };
+
+    /** Display widths for the results table. */
+    private static int sizeWidth = 10;
+    private static int trialSize = 3;
+    private static int timeSize = 11;
+
+    // ------------------------------------------------------------------
+    // Table formatting (same layout as TimeAnalysisSortAlg)
+    // ------------------------------------------------------------------
+
+    private static String multiply(String s, int times) {
+        String result = "";
+        for (int i = 0; i < times; i++) {
+            result += s;
+        }
+        return result;
+    }
+
+    public static String getLine() {
+        String result = "";
+        result += "|-" + multiply("-", sizeWidth);
+        result += "-|-" + multiply("-", trialSize);
+        result += "-|-" + multiply("-", timeSize);
+        result += "-|-" + multiply("-", timeSize);
+        result += "-|-" + multiply("-", timeSize + 2);
+        result += "-|-" + multiply("-", 2 * timeSize + 8);
+        result += "-|";
+        return result;
+    }
+
+    public static String getHeader() {
+        String result = "";
+        result += "| " + String.format("%" + sizeWidth + "s", "N");
+        result += " | " + String.format("%" + trialSize + "s", "TRL");
+        result += " | " + String.format("%" + timeSize + "s", "MIN");
+        result += " | " + String.format("%" + timeSize + "s", "MAX");
+        result += " | " + String.format("%" + (timeSize + 2) + "s", "MEAN");
+        result += " | " + String.format("%" + (2 * timeSize + 8) + "s", "CONF INT");
+        result += " |";
+        return result;
+    }
+
+    public static String getAnalysis(int n, TimeAnalysis ta) {
+        String result = "";
+        result += "| " + String.format("%" + sizeWidth + "d", n);
+        result += " | " + String.format("%" + trialSize + "d", ta.size());
+        result += " | " + String.format("%" + timeSize + "d", ta.getMinTime());
+        result += " | " + String.format("%" + timeSize + "d", ta.getMaxTime());
+        result += " | " + String.format("%" + (timeSize + 2) + ".1f", ta.getMeanTime());
+        result += " | " + String.format("(%" + (timeSize + 2) + ".1f, %" + (timeSize + 2) + ".1f)",
+                ta.getMinMean999Confidence(), ta.getMaxMean999Confidence());
+        result += " |";
+        return result;
+    }
+
+    // ------------------------------------------------------------------
+    // Data and setup (NOT timed)
+    // ------------------------------------------------------------------
+
+    /** @return Last visit's spreadsheet with n customers. */
+    public static String baseFile(int n) {
+        return String.format("data/landscaping_customers_%06d.csv", n);
+    }
+
+    /** @return This visit's updated spreadsheet for n customers. */
+    public static String updatedFile(int n) {
+        return String.format("data/landscaping_customers_%06d_updated.csv", n);
+    }
+
+    /**
+     * Counts how many rows of the updated spreadsheet are new,
+     * changed and unchanged compared with last visit's rows.
+     * Used only to check that every sync gives the right answer
+     * (a Java HashMap is used here; this is not timed).
+     *
+     * @return {new, changed, unchanged}
+     */
+    public static int[] expectedCounts(List<CustomerRecord> base, List<CustomerRecord> updated) {
+        Map<String, CustomerRecord> old = new HashMap<>();
+        for (CustomerRecord c : base) old.put(c.getCustomerId(), c);
+        int[] counts = new int[3];
+        for (CustomerRecord c : updated) {
+            CustomerRecord before = old.get(c.getCustomerId());
+            if (before == null) counts[0]++;
+            else if (!before.equals(c)) counts[1]++;
+            else counts[2]++;
+        }
+        return counts;
+    }
+
+    // ------------------------------------------------------------------
+    // Timed measurement
+    // ------------------------------------------------------------------
+
+    /**
+     * Times complete syncs. Each trial starts from a fresh copy
+     * of the saved table, so every trial does exactly the same work.
+     *
+     * @param experimentName Name describing the experiment.
+     * @param numberOfExecutions Number of trials.
+     * @param saved Symbol table built from last visit's spreadsheet.
+     * @param updated Rows of this visit's spreadsheet.
+     * @param expected Expected {new, changed, unchanged} counts.
+     * @return Completed TimeAnalysis (microseconds per sync).
+     */
+    public static TimeAnalysis computeSyncTimeAnalysis(
+            String experimentName,
+            int numberOfExecutions,
+            SymbolTable<String, CustomerRecord> saved,
+            List<CustomerRecord> updated,
+            int[] expected) {
+
+        String name = "sync of " + updated.size() + " rows for "
+                + numberOfExecutions + " trials in " + experimentName;
+        TimeAnalysis ta = new TimeAnalysis(name, numberOfExecutions);
+        NanoStopwatch watch = new NanoStopwatch();
+
+        for (int trial = 0; trial < numberOfExecutions; trial++) {
+
+            SymbolTable<String, CustomerRecord> table = saved.copy();   // not timed
+            int inserted = 0, changed = 0, unchanged = 0;
+
+            watch.startWatch();                                          // timing starts
+            for (CustomerRecord row : updated) {
+                PutStatus s = table.putIfChanged(row.getCustomerId(), row);
+                if (s == PutStatus.INSERTED) inserted++;
+                else if (s == PutStatus.UPDATED) changed++;
+                else unchanged++;
+            }
+            long time = watch.elapsedTime();                             // timing stops
+
+            ta.add(time);
+
+            // correctness check: the sync summary must match the spreadsheets
+            if (inserted != expected[0] || changed != expected[1] || unchanged != expected[2]) {
+                throw new RuntimeException("Sync reported " + inserted + " new, " + changed
+                        + " updated, " + unchanged + " unchanged; expected " + expected[0]
+                        + ", " + expected[1] + ", " + expected[2]);
+            }
+        }
+        return ta;
+    }
+
+    /**
+     * Untimed warm-up syncs (results discarded), so Java's
+     * just-in-time compiler has optimized the code before measuring.
+     */
+    public static void warmUp(Supplier<SymbolTable<String, CustomerRecord>> factory) {
+        List<CustomerRecord> base = CustomerCsvReader.read(baseFile(5000));
+        List<CustomerRecord> updated = CustomerCsvReader.read(updatedFile(5000));
+        SymbolTable<String, CustomerRecord> saved = TimeAnalysisSearch.buildTable(factory, base);
+        computeSyncTimeAnalysis("warm-up", 50, saved, updated, expectedCounts(base, updated));
+    }
+
+    // ------------------------------------------------------------------
+    // Experiments
+    // ------------------------------------------------------------------
+
+    /** Prints the sync summary once, e.g. "10 new, 50 updated, 4950 unchanged". */
+    private static void printSummary(int n, int[] e) {
+        System.out.println("N = " + n + ": sync summary " + e[0] + " new, "
+                + e[1] + " updated, " + e[2] + " unchanged");
+    }
+
+    /**
+     * Trials experiment: fixed dataset size, different
+     * numbers of trials.
+     */
+    public static TimeAnalysis[] trialsForSync(
+            int[] executions,
+            int n,
+            Supplier<SymbolTable<String, CustomerRecord>> factory,
+            boolean printAsComputed) {
+
+        List<CustomerRecord> base = CustomerCsvReader.read(baseFile(n));
+        List<CustomerRecord> updated = CustomerCsvReader.read(updatedFile(n));
+        SymbolTable<String, CustomerRecord> saved = TimeAnalysisSearch.buildTable(factory, base);
+        int[] expected = expectedCounts(base, updated);
+
+        if (printAsComputed) {
+            System.out.println();
+            System.out.println("Trials experiment (sync) for " + saved.getName());
+            printSummary(n, expected);
+            System.out.println("Times in microseconds per sync");
+            System.out.println(getLine());
+            System.out.println(getHeader());
+            System.out.println(getLine());
+        }
+        TimeAnalysis[] tab = new TimeAnalysis[executions.length];
+        for (int i = 0; i < executions.length; i++) {
+            tab[i] = computeSyncTimeAnalysis("trials experiment", executions[i],
+                    saved, updated, expected);
+            if (printAsComputed) {
+                System.out.println(getAnalysis(n, tab[i]));
+                System.out.flush();
+            }
+        }
+        if (printAsComputed) {
+            System.out.println(getLine());
+        }
+        return tab;
+    }
+
+    /**
+     * Growth experiment: increasing dataset sizes. The number
+     * of trials is given per size, so the very long linked-list
+     * syncs at the largest sizes can use fewer trials.
+     */
+    public static TimeAnalysis[] growthForSync(
+            int[] trialsPerSize,
+            int[] sizes,
+            Supplier<SymbolTable<String, CustomerRecord>> factory,
+            boolean printAsComputed) {
+
+        if (printAsComputed) {
+            System.out.println();
+            System.out.println("Growth experiment (sync) for " + factory.get().getName());
+            System.out.println("Times in microseconds per sync");
+            System.out.println(getLine());
+            System.out.println(getHeader());
+            System.out.println(getLine());
+        }
+        TimeAnalysis[] tab = new TimeAnalysis[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            List<CustomerRecord> base = CustomerCsvReader.read(baseFile(sizes[i]));
+            List<CustomerRecord> updated = CustomerCsvReader.read(updatedFile(sizes[i]));
+            SymbolTable<String, CustomerRecord> saved = TimeAnalysisSearch.buildTable(factory, base);
+            tab[i] = computeSyncTimeAnalysis("growth experiment", trialsPerSize[i],
+                    saved, updated, expectedCounts(base, updated));
+            if (printAsComputed) {
+                System.out.println(getAnalysis(sizes[i], tab[i]));
+                System.out.flush();
+            }
+        }
+        if (printAsComputed) {
+            System.out.println(getLine());
+        }
+        return tab;
+    }
+
+    /**
+     * Main executable method.
+     *
+     * STEP 1: run the trials experiment (under a minute),
+     * take a screenshot, and choose the number of trials.
+     *
+     * STEP 2: comment out STEP 1, uncomment STEP 2, set
+     * TRIALS, run (about 30 minutes, mostly the linked list
+     * at 50,000 and 100,000 customers), and take screenshots.
+     */
+    public static void main(String[] args) {
+
+        System.out.println("SearchIQ - Test 2: Sync");
+        System.out.println("Executed by: Moaz Shaikh");
+        System.out.println("Executed on: " + new Date());
+
+        Supplier<SymbolTable<String, CustomerRecord>> linkedList = SequentialSearchST::new;
+        Supplier<SymbolTable<String, CustomerRecord>> orderedArray = BinarySearchST::new;
+
+        // ---------------- STEP 1: trials experiment (N = 5,000) ----------------
+        // Done: 41 trials selected (narrowest confidence interval for the
+        // linked list; essentially tied with 31 for the ordered array).
+        // int[] trialCounts = { 11, 21, 31, 41, 51 };
+        // warmUp(linkedList);
+        // trialsForSync(trialCounts, 5000, linkedList, true);
+        // warmUp(orderedArray);
+        // trialsForSync(trialCounts, 5000, orderedArray, true);
+
+        // ---------------- STEP 2: growth experiments ----------------
+        final int TRIALS = 41;   // chosen in STEP 1
+        int[] all = { TRIALS, TRIALS, TRIALS, TRIALS };
+
+        // Each linked-list sync at 50,000 and 100,000 customers takes
+        // about half a minute and two and a half minutes, so those two
+        // sizes use 11 and 5 trials.
+        int[] linkedListScalability = { TRIALS, TRIALS, 11, 5 };
+
+        warmUp(linkedList);
+        growthForSync(all, REALISTIC_SIZES, linkedList, true);
+        growthForSync(linkedListScalability, SCALABILITY_SIZES, linkedList, true);
+
+        warmUp(orderedArray);
+        growthForSync(all, REALISTIC_SIZES, orderedArray, true);
+        growthForSync(all, SCALABILITY_SIZES, orderedArray, true);
+    }
+}
+
+
+// =========================================================================
+// FILE 9: searchiq/analysis/TimeAnalysisBuild.java
+// Test 3: build. One timed trial = put for every row of the spreadsheet into an empty table (report Section VII).
+// =========================================================================
+
+package searchiq.analysis;
+
+import java.util.Date;
+import java.util.List;
+import java.util.function.Supplier;
+
+import alg.analysis.TimeAnalysis;
+import searchiq.data.CustomerCsvReader;
+import searchiq.data.CustomerRecord;
+import searchiq.st.BinarySearchST;
+import searchiq.st.SequentialSearchST;
+import searchiq.st.SymbolTable;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * TEST 3: BUILD.
+ *
+ * Experimental time analysis of the build operation for
+ * the two symbol-table implementations, following the
+ * same approach as Tests 1 and 2: a trials experiment,
+ * then a growth experiment across dataset sizes.
+ *
+ * A build happens when there is no saved copy of the
+ * symbol table (first visit, new device, or cleared
+ * browser data): the table starts empty and every row of
+ * the spreadsheet is inserted with put().
+ *
+ * For each dataset size the program:
+ *  1. reads the spreadsheet (not timed); its rows are in
+ *     shuffled Customer ID order, as in Tests 1 and 2,
+ *  2. for every trial, creates a new empty table (not
+ *     timed) and then TIMES ONE COMPLETE BUILD: put for
+ *     every row of the spreadsheet.
+ *
+ * One trial is one whole build, so no batching is
+ * needed. All times are MICROSECONDS PER BUILD.
+ *
+ * @author Mihai Boicu
+ * @author Moaz Shaikh
+ */
+public class TimeAnalysisBuild {
+
+    /** Realistic range: small landscaping companies. */
+    public static final int[] REALISTIC_SIZES = { 500, 1000, 2500, 5000 };
+
+    /** Scalability range: larger businesses and other industries. */
+    public static final int[] SCALABILITY_SIZES = { 10000, 25000, 50000, 100000 };
+
+    /** Display widths for the results table. */
+    private static int sizeWidth = 10;
+    private static int trialSize = 3;
+    private static int timeSize = 11;
+
+    // ------------------------------------------------------------------
+    // Table formatting (same layout as TimeAnalysisSortAlg)
+    // ------------------------------------------------------------------
+
+    private static String multiply(String s, int times) {
+        String result = "";
+        for (int i = 0; i < times; i++) {
+            result += s;
+        }
+        return result;
+    }
+
+    public static String getLine() {
+        String result = "";
+        result += "|-" + multiply("-", sizeWidth);
+        result += "-|-" + multiply("-", trialSize);
+        result += "-|-" + multiply("-", timeSize);
+        result += "-|-" + multiply("-", timeSize);
+        result += "-|-" + multiply("-", timeSize + 2);
+        result += "-|-" + multiply("-", 2 * timeSize + 8);
+        result += "-|";
+        return result;
+    }
+
+    public static String getHeader() {
+        String result = "";
+        result += "| " + String.format("%" + sizeWidth + "s", "N");
+        result += " | " + String.format("%" + trialSize + "s", "TRL");
+        result += " | " + String.format("%" + timeSize + "s", "MIN");
+        result += " | " + String.format("%" + timeSize + "s", "MAX");
+        result += " | " + String.format("%" + (timeSize + 2) + "s", "MEAN");
+        result += " | " + String.format("%" + (2 * timeSize + 8) + "s", "CONF INT");
+        result += " |";
+        return result;
+    }
+
+    public static String getAnalysis(int n, TimeAnalysis ta) {
+        String result = "";
+        result += "| " + String.format("%" + sizeWidth + "d", n);
+        result += " | " + String.format("%" + trialSize + "d", ta.size());
+        result += " | " + String.format("%" + timeSize + "d", ta.getMinTime());
+        result += " | " + String.format("%" + timeSize + "d", ta.getMaxTime());
+        result += " | " + String.format("%" + (timeSize + 2) + ".1f", ta.getMeanTime());
+        result += " | " + String.format("(%" + (timeSize + 2) + ".1f, %" + (timeSize + 2) + ".1f)",
+                ta.getMinMean999Confidence(), ta.getMaxMean999Confidence());
+        result += " |";
+        return result;
+    }
+
+    // ------------------------------------------------------------------
+    // Timed measurement
+    // ------------------------------------------------------------------
+
+    /**
+     * Times complete builds. Each trial starts from a new,
+     * empty table, so every trial does exactly the same work.
+     *
+     * @param experimentName Name describing the experiment.
+     * @param numberOfExecutions Number of trials.
+     * @param factory Creates an empty symbol table.
+     * @param rows Rows of the spreadsheet, in spreadsheet order.
+     * @return Completed TimeAnalysis (microseconds per build).
+     */
+    public static TimeAnalysis computeBuildTimeAnalysis(
+            String experimentName,
+            int numberOfExecutions,
+            Supplier<SymbolTable<String, CustomerRecord>> factory,
+            List<CustomerRecord> rows) {
+
+        String name = "build of " + rows.size() + " rows for "
+                + numberOfExecutions + " trials in " + experimentName;
+        TimeAnalysis ta = new TimeAnalysis(name, numberOfExecutions);
+        NanoStopwatch watch = new NanoStopwatch();
+
+        for (int trial = 0; trial < numberOfExecutions; trial++) {
+
+            SymbolTable<String, CustomerRecord> table = factory.get();   // not timed
+
+            watch.startWatch();                                           // timing starts
+            for (CustomerRecord row : rows) {
+                table.put(row.getCustomerId(), row);
+            }
+            long time = watch.elapsedTime();                              // timing stops
+
+            ta.add(time);
+
+            // correctness check: one entry per customer, the last row can
+            // be found, and the ordered array's keys are in order
+            CustomerRecord last = rows.get(rows.size() - 1);
+            boolean ok = table.size() == rows.size()
+                    && last.equals(table.get(last.getCustomerId()));
+            if (table instanceof BinarySearchST) {
+                ok = ok && ((BinarySearchST<String, CustomerRecord>) table).isSorted();
+            }
+            if (!ok) {
+                throw new RuntimeException("Build of " + rows.size()
+                        + " rows produced an incorrect symbol table");
+            }
+        }
+        return ta;
+    }
+
+    /**
+     * Untimed warm-up builds (results discarded), so Java's
+     * just-in-time compiler has optimized the code before measuring.
+     */
+    public static void warmUp(Supplier<SymbolTable<String, CustomerRecord>> factory) {
+        List<CustomerRecord> rows = CustomerCsvReader.read(TimeAnalysisSync.baseFile(5000));
+        computeBuildTimeAnalysis("warm-up", 50, factory, rows);
+    }
+
+    // ------------------------------------------------------------------
+    // Experiments
+    // ------------------------------------------------------------------
+
+    /**
+     * Trials experiment: fixed dataset size, different
+     * numbers of trials.
+     */
+    public static TimeAnalysis[] trialsForBuild(
+            int[] executions,
+            int n,
+            Supplier<SymbolTable<String, CustomerRecord>> factory,
+            boolean printAsComputed) {
+
+        List<CustomerRecord> rows = CustomerCsvReader.read(TimeAnalysisSync.baseFile(n));
+
+        if (printAsComputed) {
+            System.out.println();
+            System.out.println("Trials experiment (build) for " + factory.get().getName());
+            System.out.println("N = " + n + ": " + rows.size() + " rows inserted into an empty table");
+            System.out.println("Times in microseconds per build");
+            System.out.println(getLine());
+            System.out.println(getHeader());
+            System.out.println(getLine());
+        }
+        TimeAnalysis[] tab = new TimeAnalysis[executions.length];
+        for (int i = 0; i < executions.length; i++) {
+            tab[i] = computeBuildTimeAnalysis("trials experiment", executions[i], factory, rows);
+            if (printAsComputed) {
+                System.out.println(getAnalysis(n, tab[i]));
+                System.out.flush();
+            }
+        }
+        if (printAsComputed) {
+            System.out.println(getLine());
+        }
+        return tab;
+    }
+
+    /**
+     * Growth experiment: increasing dataset sizes. The number
+     * of trials is given per size, so the very long linked-list
+     * builds at the largest sizes can use fewer trials.
+     */
+    public static TimeAnalysis[] growthForBuild(
+            int[] trialsPerSize,
+            int[] sizes,
+            Supplier<SymbolTable<String, CustomerRecord>> factory,
+            boolean printAsComputed) {
+
+        if (printAsComputed) {
+            System.out.println();
+            System.out.println("Growth experiment (build) for " + factory.get().getName());
+            System.out.println("Times in microseconds per build");
+            System.out.println(getLine());
+            System.out.println(getHeader());
+            System.out.println(getLine());
+        }
+        TimeAnalysis[] tab = new TimeAnalysis[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            List<CustomerRecord> rows = CustomerCsvReader.read(TimeAnalysisSync.baseFile(sizes[i]));
+            tab[i] = computeBuildTimeAnalysis("growth experiment", trialsPerSize[i], factory, rows);
+            if (printAsComputed) {
+                System.out.println(getAnalysis(sizes[i], tab[i]));
+                System.out.flush();
+            }
+        }
+        if (printAsComputed) {
+            System.out.println(getLine());
+        }
+        return tab;
+    }
+
+    /**
+     * Main executable method.
+     *
+     * STEP 1: run the trials experiment (under a minute),
+     * take a screenshot, and choose the number of trials.
+     *
+     * STEP 2: comment out STEP 1, uncomment STEP 2, set
+     * TRIALS, run (about 25 to 30 minutes, mostly the linked
+     * list at 50,000 and 100,000 customers), and take screenshots.
+     */
+    public static void main(String[] args) {
+
+        System.out.println("SearchIQ - Test 3: Build");
+        System.out.println("Executed by: Moaz Shaikh");
+        System.out.println("Executed on: " + new Date());
+
+        Supplier<SymbolTable<String, CustomerRecord>> linkedList = SequentialSearchST::new;
+        Supplier<SymbolTable<String, CustomerRecord>> orderedArray = BinarySearchST::new;
+
+        // ---------------- STEP 1: trials experiment (N = 5,000) ----------------
+        // Done: 31 trials selected (narrowest confidence interval for the
+        // linked list, tied with 51; nearly as narrow as 51 for the ordered array).
+        // int[] trialCounts = { 11, 21, 31, 41, 51 };
+        // warmUp(linkedList);
+        // trialsForBuild(trialCounts, 5000, linkedList, true);
+        // warmUp(orderedArray);
+        // trialsForBuild(trialCounts, 5000, orderedArray, true);
+
+        // ---------------- STEP 2: growth experiments ----------------
+        final int TRIALS = 31;   // chosen in STEP 1
+        int[] all = { TRIALS, TRIALS, TRIALS, TRIALS };
+
+        // Each linked-list build at 50,000 and 100,000 customers takes
+        // about half a minute and two to three minutes, so those two
+        // sizes use 11 and 5 trials.
+        int[] linkedListScalability = { TRIALS, TRIALS, 11, 5 };
+
+        warmUp(linkedList);
+        growthForBuild(all, REALISTIC_SIZES, linkedList, true);
+        growthForBuild(linkedListScalability, SCALABILITY_SIZES, linkedList, true);
+
+        warmUp(orderedArray);
+        growthForBuild(all, REALISTIC_SIZES, orderedArray, true);
+        growthForBuild(all, SCALABILITY_SIZES, orderedArray, true);
+    }
+}
+
+
+// =========================================================================
+// FILE 10: searchiq/analysis/SpaceAnalysis.java
+// Task 8: space analysis. Memory of each structure measured on the heap and compared with a memory model (report Section VIII).
+// =========================================================================
+
+package searchiq.analysis;
+
+import java.lang.management.ManagementFactory;
+import java.util.Date;
+import java.util.List;
+import java.util.function.Supplier;
+
+import alg.analysis.TimeAnalysis;
+import searchiq.data.CustomerCsvReader;
+import searchiq.data.CustomerRecord;
+import searchiq.st.BinarySearchST;
+import searchiq.st.SequentialSearchST;
+import searchiq.st.SymbolTable;
+
+/**
+ * AIT 512 - 001
+ * Professor Mihai Boicu
+ *
+ * TASK 8: SPACE ANALYSIS.
+ *
+ * Measures how much memory each symbol-table implementation
+ * uses at every dataset size, and compares the measurement
+ * with a memory model (Sedgewick and Wayne, Section 1.4).
+ *
+ * What is measured: only the memory of the STRUCTURE itself
+ * (linked-list nodes, or the two parallel arrays). The customer
+ * records and their Customer ID strings are created when the
+ * spreadsheet is read, before the table is built, and both
+ * structures only hold references to those same objects. So
+ * the records are measured once, separately, as "customer data".
+ *
+ * How it is measured: the used heap is read before and after
+ * creating the structure, after asking Java to run its garbage
+ * collector, and the difference is the structure's size. The
+ * course's TimeAnalysis class is reused to compute the min, max,
+ * mean and 99.9% confidence interval, here in BYTES instead of
+ * microseconds.
+ *
+ * Each size is built once (the linked-list build at 100,000
+ * customers takes a few minutes). Each trial then measures a
+ * fresh copy() of that table, which has exactly the same nodes,
+ * or arrays of exactly the same capacity, as the original.
+ *
+ * Run time: about 5 minutes, almost all of it building the
+ * linked list at 50,000 and 100,000 customers.
+ *
+ * @author Mihai Boicu
+ * @author Moaz Shaikh
+ */
+public class SpaceAnalysis {
+
+    /** Trials per size. Memory use is deterministic, so few are needed. */
+    public static final int TRIALS = 11;
+
+    public static final int[] SIZES = { 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000 };
+
+    private static final Runtime RT = Runtime.getRuntime();
+
+    // ------------------------------------------------------------------
+    // Memory measurement
+    // ------------------------------------------------------------------
+
+    /**
+     * Asks the garbage collector to remove unused objects several
+     * times, then returns the bytes of heap in use.
+     */
+    public static long usedMemory() {
+        for (int i = 0; i < 4; i++) {
+            System.gc();
+            try {
+                Thread.sleep(40);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        return RT.totalMemory() - RT.freeMemory();
+    }
+
+    /** @return true if this JVM stores references in 4 bytes (compressed oops). */
+    public static boolean compressedReferences() {
+        try {
+            com.sun.management.HotSpotDiagnosticMXBean bean = ManagementFactory
+                    .getPlatformMXBean(com.sun.management.HotSpotDiagnosticMXBean.class);
+            return Boolean.parseBoolean(bean.getVMOption("UseCompressedOops").getValue());
+        } catch (Throwable t) {
+            return RT.maxMemory() < 32L * 1024 * 1024 * 1024;   // HotSpot default
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Memory model (Sedgewick and Wayne, Section 1.4)
+    // ------------------------------------------------------------------
+
+    private static long align8(long bytes) {
+        return (bytes + 7) / 8 * 8;
+    }
+
+    /** @return Capacity of the ordered array after n inserts (doubles from 2). */
+    public static int arrayCapacity(int n) {
+        int capacity = 2;
+        while (capacity < n) capacity *= 2;
+        return capacity;
+    }
+
+    /**
+     * @return Number of reference fields in one linked-list node: key, val
+     * and next, plus a hidden reference to the list itself if the compiler
+     * added one (Node is an inner class; newer compilers leave it out
+     * when it is not used).
+     */
+    public static int nodeReferenceFields() {
+        try {
+            int count = 0;
+            for (java.lang.reflect.Field f : Class.forName("searchiq.st.SequentialSearchST$Node")
+                    .getDeclaredFields()) {
+                if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) count++;
+            }
+            return count;
+        } catch (ClassNotFoundException e) {
+            return 3;
+        }
+    }
+
+    /** Linked list: one Node object per customer (header + its reference fields). */
+    public static long modelLinkedList(int n, int header, int ref) {
+        long node = align8(header + (long) nodeReferenceFields() * ref);
+        return n * node;
+    }
+
+    /** Ordered array: two arrays of references (keys and vals). */
+    public static long modelOrderedArray(int n, int header, int ref) {
+        long arrayHeader = align8(header + 4);    // object header + length field
+        long oneArray = align8(arrayHeader + (long) ref * arrayCapacity(n));
+        return 2 * oneArray;
+    }
+
+    // ------------------------------------------------------------------
+    // Experiment
+    // ------------------------------------------------------------------
+
+    /**
+     * Measures the memory of one structure at one size.
+     *
+     * @param saved Table already built from the spreadsheet.
+     * @param trials Number of copies to measure.
+     * @return TimeAnalysis holding BYTES per structure.
+     */
+    public static TimeAnalysis measureStructure(SymbolTable<String, CustomerRecord> saved, int trials) {
+        TimeAnalysis ta = new TimeAnalysis("memory of " + saved.getName(), trials);
+        for (int t = 0; t < trials; t++) {
+            long before = usedMemory();
+            SymbolTable<String, CustomerRecord> c = saved.copy();
+            long after = usedMemory();
+            ta.add(after - before);
+            if (c.size() != saved.size()) {                // keeps the copy alive and checks it
+                throw new RuntimeException("copy has the wrong size");
+            }
+        }
+        return ta;
+    }
+
+    private static String repeat(String s, int times) {
+        String result = "";
+        for (int i = 0; i < times; i++) result += s;
+        return result;
+    }
+
+    private static String line() {
+        return "|-" + repeat("-", 8) + "-|-" + repeat("-", 13) + "-|-" + repeat("-", 13)
+                + "-|-" + repeat("-", 10) + "-|-" + repeat("-", 13) + "-|-" + repeat("-", 11)
+                + "-|-" + repeat("-", 9) + "-|-" + repeat("-", 13) + "-|";
+    }
+
+    private static void printTable(String title, int[] sizes, TimeAnalysis[] tab) {
+        System.out.println();
+        System.out.println(title);
+        System.out.println("Memory in bytes");
+        System.out.println(TimeAnalysisSync.getLine());
+        System.out.println(TimeAnalysisSync.getHeader());
+        System.out.println(TimeAnalysisSync.getLine());
+        for (int i = 0; i < sizes.length; i++) {
+            System.out.println(TimeAnalysisSync.getAnalysis(sizes[i], tab[i]));
+        }
+        System.out.println(TimeAnalysisSync.getLine());
+    }
+
+    public static void main(String[] args) {
+
+        System.out.println("SearchIQ - Task 8: Space Analysis");
+        System.out.println("Executed by: Moaz Shaikh");
+        System.out.println("Executed on: " + new Date());
+
+        boolean compressed = compressedReferences();
+        int ref = compressed ? 4 : 8;
+        int header = compressed ? 12 : 16;
+        System.out.println("Java " + System.getProperty("java.version") + ", max heap "
+                + RT.maxMemory() / (1024 * 1024) + " MB, references " + ref
+                + " bytes, object header " + header + " bytes");
+        System.out.println("Model: linked-list node = header + " + nodeReferenceFields()
+                + " references = " + align8(header + (long) nodeReferenceFields() * ref)
+                + " bytes; ordered array = 2 arrays x " + ref + " bytes per slot (capacity doubles)");
+        System.out.println("All sizes in BYTES. " + TRIALS + " trials per size.");
+
+        Supplier<SymbolTable<String, CustomerRecord>> linkedList = SequentialSearchST::new;
+        Supplier<SymbolTable<String, CustomerRecord>> orderedArray = BinarySearchST::new;
+
+        TimeAnalysis[] llTab = new TimeAnalysis[SIZES.length];
+        TimeAnalysis[] oaTab = new TimeAnalysis[SIZES.length];
+        long[] dataBytes = new long[SIZES.length];
+        StringBuilder summary = new StringBuilder();
+
+        System.out.println();
+        for (int i = 0; i < SIZES.length; i++) {
+            int n = SIZES[i];
+            System.out.print("Measuring N = " + n + " ... ");
+            System.out.flush();
+
+            // customer data: the records and their Customer ID strings (shared by both)
+            long beforeData = usedMemory();
+            List<CustomerRecord> rows = CustomerCsvReader.read(TimeAnalysisSync.baseFile(n));
+            dataBytes[i] = usedMemory() - beforeData;
+
+            SymbolTable<String, CustomerRecord> ll = TimeAnalysisSearch.buildTable(linkedList, rows);
+            llTab[i] = measureStructure(ll, TRIALS);
+            ll = null;
+
+            SymbolTable<String, CustomerRecord> oa = TimeAnalysisSearch.buildTable(orderedArray, rows);
+            oaTab[i] = measureStructure(oa, TRIALS);
+            oa = null;
+            System.out.println("done");
+
+            double llMean = llTab[i].getMeanTime(), oaMean = oaTab[i].getMeanTime();
+            summary.append(String.format("| %8d | %13.0f | %13d | %10.1f | %13.0f | %11d | %9.1f | %13d |%n",
+                    n, llMean, modelLinkedList(n, header, ref), llMean / n,
+                    oaMean, arrayCapacity(n), oaMean / n, modelOrderedArray(n, header, ref)));
+            rows = null;
+        }
+
+        System.out.println();
+        System.out.println("Customer data (records and Customer ID strings, shared by both structures)");
+        for (int i = 0; i < SIZES.length; i++) {
+            System.out.println(String.format("  N = %6d: %,13d bytes (%,d bytes per customer)",
+                    SIZES[i], dataBytes[i], dataBytes[i] / SIZES[i]));
+        }
+        printTable("Space analysis for Sequential Search (Unordered Linked List)", SIZES, llTab);
+        printTable("Space analysis for Binary Search (Ordered Array)", SIZES, oaTab);
+
+        System.out.println();
+        System.out.println("Summary: structure memory (mean of trials) vs. memory model, in bytes");
+        System.out.println(line());
+        System.out.println(String.format("| %8s | %13s | %13s | %10s | %13s | %11s | %9s | %13s |",
+                "N", "LL measured", "LL model", "LL B/entry", "OA measured", "OA capacity", "OA B/ent", "OA model"));
+        System.out.println(line());
+        System.out.print(summary);
+        System.out.println(line());
+    }
+}
+

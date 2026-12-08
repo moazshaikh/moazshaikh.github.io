@@ -69,6 +69,10 @@
       <h2>Search that feels instant, even at 100,000 customers</h2>
       <p>SearchIQ lets a service business search the customer records it already keeps in Google Sheets or Excel, and get AI-recommended next actions: payment reminders, overdue visits, renewals and follow-ups. Landscaping and lawn care is the first market, but the design works for HVAC, cleaning, pest control and other spreadsheet-based businesses.</p>
       <p>At its core is a symbol table keyed by Customer ID. For AIT 512 I implemented two versions of that table and measured which one SearchIQ should use.</p>
+      <figure>
+        <img src="assets/img/searchiq-architecture.jpg" alt="SearchIQ architecture: spreadsheet, build or sync, symbol table, search and follow-up lists, AI agent on Cloudflare, action plan" loading="lazy">
+        <figcaption>The architecture: everything up to the follow-up lists runs in the owner's browser; only anonymized facts go to the AI on Cloudflare.</figcaption>
+      </figure>
       <div class="stat-row">
         <div class="stat"><b>1,922×</b><span>faster search with binary search at 100K customers</span></div>
         <div class="stat"><b>1,046×</b><span>faster weekly sync at 100K customers</span></div>
@@ -89,13 +93,13 @@
       <ul>
         <li><b>Build and sync.</b> Upload an Excel/CSV file or link a Google Sheet. The first load builds the table; next week's sheet is applied as a sync that inserts new customers and updates only the rows that changed.</li>
         <li><b>Saved in the browser.</b> The table is stored on the device in IndexedDB, so a page reload doesn't rebuild it. Venica's servers never store the customer list.</li>
-        <li><b>Search and work queues.</b> Search by ID or name, list ID ranges, and see queues for past-due payments, overdue visits, visits this week, renewals due and inactive customers.</li>
-        <li><b>AI next steps.</b> For one customer, anonymized facts are sent to Llama 3.3 70B on Cloudflare Workers AI, which suggests actions such as a payment reminder or a seasonal offer.</li>
-        <li><b>Agentic actions.</b> Add the visit to Google Calendar, Outlook or a calendar file, or have AI draft an email or text. Names are filled in on the device, never sent to the model.</li>
+        <li><b>Search and follow-up lists.</b> Search by ID or name, list ID ranges, and see ready-made lists of past-due payments, overdue visits, visits this week, renewals due and inactive customers. Each list is a date-range search on an extra ordered array sorted by date: one binary search finds where the range starts, and the matches sit together after it.</li>
+        <li><b>The AI agent.</b> Pick who to follow up with (a list like past-due payments, an ID range, or one customer). The agent sends each customer's anonymized facts to Llama 3.3 70B on Cloudflare Workers AI and returns an action plan: the next action, its priority, a date and the reason.</li>
+        <li><b>Run the workflow.</b> Add every follow-up in the plan to Google Calendar, Outlook or a calendar file in one click, and have the AI draft all the emails. Names are filled in on the device, never sent to the model, and nothing is sent without the owner's approval.</li>
       </ul>
       <figure>
-        <img src="assets/img/searchiq-ai-steps.jpg" alt="SearchIQ AI next steps panel with a payment reminder and a drafted email" loading="lazy">
-        <figcaption>AI next steps for one customer, with a drafted payment reminder ready to review and send.</figcaption>
+        <img style="max-width:640px; margin:0 auto;" src="assets/img/searchiq-agent-plan.jpg" alt="SearchIQ AI agent: past-due payments chosen, an action plan of payment reminders, and buttons to add them to the calendar and draft the emails" loading="lazy">
+        <figcaption>The AI agent on past-due payments: an action plan for each customer, then one click to add the follow-ups to the calendar or draft the emails.</figcaption>
       </figure>
     </section>
 
@@ -186,7 +190,7 @@
       <p class="eyebrow">Recommendation</p>
       <h2>Use the ordered array with binary search</h2>
       <div class="callout"><p>Fastest at every size for search, sync and build, about a third of the memory, and by far the cheapest. Even at 100,000 customers a full sync takes a fraction of a second.</p></div>
-      <p>That covers SearchIQ's whole market, from small landscapers up to medium-sized businesses with 100K–250K customer records, even with new customers every week. A secondary ordered index by date also powers the work queues with the same binary search.</p>
+      <p>That covers SearchIQ's whole market, from small landscapers up to medium-sized businesses with 100K–250K customer records, even with new customers every week. Extra ordered arrays sorted by date power the follow-up lists with the same binary search.</p>
       <p><b>Future work:</b> for very large enterprises with 1–2 million or more customers, a balanced search tree such as a red-black BST would be worth evaluating.</p>
     </section>
 
@@ -195,9 +199,9 @@
       <h2>Go deeper</h2>
       <div class="downloads">
         <a class="download" href="https://venica-searchiq.venicasolutions.workers.dev" target="_blank" rel="noopener"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg></span><span><b>Live demo</b><span>venica-searchiq.venicasolutions.workers.dev</span></span></a>
-        <a class="download" href="assets/docs/SearchIQ_Report_AIT512_Moaz_Shaikh.pdf" target="_blank" rel="noopener"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><span><b>Full AIT 512 report</b><span>PDF · 86 pages, every test and figure</span></span></a>
+        <a class="download" href="assets/docs/SearchIQ_Report_AIT512_Moaz_Shaikh.pdf" target="_blank" rel="noopener"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><span><b>Full AIT 512 report</b><span>PDF · 89 pages, every test and figure</span></span></a>
       </div>
-      <p class="dim" style="margin-top:18px; font-size:15px;">Try it: click “Load demo data”, open the work queues, search C-000209, ask for AI next steps, then “Load next week's sheet” to watch a sync.</p>
+      <p class="dim" style="margin-top:18px; font-size:15px;">Try it: click “Load demo data”, run the AI agent on past-due payments, add the plan to your calendar or draft the emails, then “Load next week's sheet” to watch a sync.</p>
     </section>
   </div>
 </div>
